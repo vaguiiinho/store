@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { withPrismaErrors } from "../../../../infrastructure/prisma/prisma-errors";
 import { PrismaService } from "../../../../infrastructure/prisma/prisma.service";
 import { Category } from "../../domain/entities/category.entity";
 import { Product } from "../../domain/entities/product.entity";
@@ -45,6 +46,12 @@ const productInclude = {
   stock: { include: { unit: true } }
 } as const;
 
+const PRODUCT_WRITE_ERRORS = {
+  P2002: "Slug ja esta em uso por outro produto.",
+  P2003: "Categoria ou unidade nao encontrada.",
+  P2025: "Produto, categoria ou unidade nao encontrado."
+};
+
 @Injectable()
 export class PrismaProductRepository implements ProductRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -72,7 +79,7 @@ export class PrismaProductRepository implements ProductRepository {
   }
 
   async save(product: Product) {
-    await this.prisma.product.upsert({
+    await withPrismaErrors(() => this.prisma.product.upsert({
       where: { id: product.id },
       create: {
         id: product.id,
@@ -102,11 +109,11 @@ export class PrismaProductRepository implements ProductRepository {
         active: product.active,
         images: product.images
       }
-    });
+    }), PRODUCT_WRITE_ERRORS);
   }
 
   async update(product: Product) {
-    await this.prisma.product.update({
+    await withPrismaErrors(() => this.prisma.product.update({
       where: { id: product.id },
       data: {
         name: product.name,
@@ -117,7 +124,7 @@ export class PrismaProductRepository implements ProductRepository {
         images: product.images,
         categoryId: product.category.id
       }
-    });
+    }), PRODUCT_WRITE_ERRORS);
   }
 
   async delete(id: string) {

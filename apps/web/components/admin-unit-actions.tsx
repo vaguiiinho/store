@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteAdminUnitAction, saveAdminUnitAction } from "../app/actions/storefront-actions";
+import { announceAdmin } from "./admin-live-region";
 import { PencilIcon, TrashIcon } from "./icons";
 import type { AdminUnit } from "../src/services/storefront-api";
 
@@ -72,7 +73,10 @@ export function AdminUnitActions({ item }: { item: AdminUnit }) {
   }
 
   function remove() {
-    run(() => deleteAdminUnitAction(item.id), "Unidade excluída.", () => setMode("view"));
+    run(() => deleteAdminUnitAction(item.id), "", () => {
+      setMode("view");
+      announceAdmin(`${subject[0].toUpperCase()}${subject.slice(1)} excluída.`);
+    });
   }
 
   const badge = item.active

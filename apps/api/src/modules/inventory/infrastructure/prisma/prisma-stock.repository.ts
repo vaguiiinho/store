@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { withPrismaErrors } from "../../../../infrastructure/prisma/prisma-errors";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../../../infrastructure/prisma/prisma.service";
 import { DomainError } from "../../../shared/domain/errors/domain-error";
@@ -152,7 +153,10 @@ export class PrismaStockRepository implements StockRepository {
   }
 
   async changeUnit(stockId: string, unitId: string) {
-    await this.prisma.stock.update({ where: { id: stockId }, data: { unitId } });
+    await withPrismaErrors(() => this.prisma.stock.update({ where: { id: stockId }, data: { unitId } }), {
+      P2003: "Unidade nao encontrada.",
+      P2025: "Estoque nao encontrado."
+    });
   }
 
   async adjustAvailable(productId: string, variantId: string | null, delta: number) {

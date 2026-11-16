@@ -9,7 +9,8 @@ async function seedCatalog() {
     await prisma.measurementUnit.upsert({
       where: { id: unit.id },
       create: { id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: true },
-      update: { name: unit.name, abbreviation: unit.abbreviation, active: true }
+      // Nao sobrescreve nome, sigla nem "active": o admin pode ter editado ou desativado a unidade.
+      update: {}
     });
   }
 

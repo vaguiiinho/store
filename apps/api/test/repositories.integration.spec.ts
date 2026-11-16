@@ -158,6 +158,15 @@ test("RESTRICT e unicidade viram DomainError em categoria e unidade", async () =
   await assert.rejects(() => units.delete(UNIT_ID), /Desative-a/);
   await assert.rejects(() => categories.save(Category.create({ name: "Outra", slug: "cafe" })), /Ja existe uma categoria/);
   await assert.rejects(() => units.save(MeasurementUnit.create({ name: "Outra", abbreviation: "un" })), /Ja existe uma unidade/);
+  // Indice funcional lower(abbreviation): o banco barra a corrida "UN" x "un".
+  await assert.rejects(() => units.save(MeasurementUnit.create({ name: "Outra", abbreviation: "UN" })), /Ja existe uma unidade/);
+  // Corridas entre validacao e escrita viram DomainError, nao 500.
+  const ghostCategory = Category.create({ name: "Fantasma", slug: "fantasma" });
+  await assert.rejects(() => products.save(Product.create({
+    id: "00000000-0000-4000-8000-0000000000aa", name: "Orfao", slug: "orfao", description: "x", priceCents: 1, category: ghostCategory,
+    stock: Stock.create({ productId: "00000000-0000-4000-8000-0000000000aa", unit })
+  })), /Produto, categoria ou unidade nao encontrado|Categoria ou unidade nao encontrada/);
+  await assert.rejects(() => new PrismaStockRepository(prisma).changeUnit(STOCK_ID, "00000000-0000-4000-8000-0000000000bb"), /Unidade nao encontrada/);
 
   await products.delete(PRODUCT_ID);
   await categories.delete(CATEGORY_ID);
