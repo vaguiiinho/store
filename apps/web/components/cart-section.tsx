@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { createOrderAction } from "../app/actions/storefront-actions";
+import { getCartLimits } from "../lib/cart";
 import { formatCurrencyBRL } from "../lib/format";
+import { formatQuantity, lineTotalCents, stepQuantity } from "../lib/quantity";
+import { CartQuantityInput } from "./cart-quantity-input";
 import { useCart } from "./cart-provider";
 import { CartIcon, CloseIcon } from "./icons";
 
@@ -141,8 +144,8 @@ export function CartSection({ loggedEmail }: { loggedEmail?: string }) {
           </div>
           <ul className="mt-4 divide-y divide-[color:var(--border)]">
             {items.map((item) => {
-              const max = item.stock?.availableQuantity;
-              const atLimit = typeof max === "number" && item.quantity >= max;
+              const { maxPerOrder, allowsFraction, abbreviation } = getCartLimits(item);
+              const atLimit = item.quantity >= maxPerOrder;
               return (
                 <li key={item.slug} className="flex flex-wrap items-center gap-4 py-3">
                   {item.images?.[0] ? (
@@ -152,18 +155,29 @@ export function CartSection({ loggedEmail }: { loggedEmail?: string }) {
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{item.name}</p>
-                    <p className="text-sm text-muted tabular-nums">{formatCurrencyBRL(item.priceCents)}</p>
+                    <p className="text-sm text-muted tabular-nums">{formatCurrencyBRL(item.priceCents)}{abbreviation !== "un" ? ` / ${abbreviation}` : ""}</p>
+                    <p className="text-xs text-muted tabular-nums">
+                      {formatQuantity(item.quantity, abbreviation)}
+                      {atLimit ? ` · máx. ${formatQuantity(maxPerOrder, abbreviation)}` : ""}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => updateQuantity(item.slug, item.quantity - 1)} className={iconButton} aria-label={`Diminuir quantidade de ${item.name}`}>
+                    <button type="button" onClick={() => updateQuantity(item.slug, stepQuantity(item.quantity, -1, maxPerOrder, allowsFraction))} className={iconButton} aria-label={`Diminuir quantidade de ${item.name}`}>
                       <span aria-hidden="true">-</span>
                     </button>
-                    <span aria-live="polite" className="min-w-8 text-center text-sm font-semibold tabular-nums">{item.quantity}</span>
-                    <button type="button" onClick={() => updateQuantity(item.slug, item.quantity + 1)} disabled={atLimit} className={iconButton} aria-label={`Aumentar quantidade de ${item.name}`}>
+                    <CartQuantityInput
+                      name={item.name}
+                      quantity={item.quantity}
+                      abbreviation={abbreviation}
+                      allowsFraction={allowsFraction}
+                      maxPerOrder={maxPerOrder}
+                      onCommit={(value) => updateQuantity(item.slug, value)}
+                    />
+                    <button type="button" onClick={() => updateQuantity(item.slug, stepQuantity(item.quantity, 1, maxPerOrder, allowsFraction))} disabled={atLimit} className={iconButton} aria-label={`Aumentar quantidade de ${item.name}`}>
                       <span aria-hidden="true">+</span>
                     </button>
                   </div>
-                  <span className="w-24 text-right text-sm font-semibold tabular-nums">{formatCurrencyBRL(item.priceCents * item.quantity)}</span>
+                  <span className="w-24 text-right text-sm font-semibold tabular-nums">{formatCurrencyBRL(lineTotalCents(item.priceCents, item.quantity))}</span>
                   <button type="button" onClick={() => removeItem(item.slug)} className={iconButton} aria-label={`Remover ${item.name}`}>
                     <CloseIcon className="h-4 w-4" />
                   </button>

@@ -128,15 +128,19 @@ export async function updateAdminProductStatusAction(id: string, active: boolean
 }
 
 export async function adjustAdminProductStockAction(id: string, delta: number): Promise<ActionResult> {
+  if (!isUuid(id)) return invalid("Produto invalido.");
+  if (!Number.isFinite(delta) || delta === 0 || Math.abs(Math.round(delta * 1000) - delta * 1000) > 1e-6) return invalid("Informe uma quantidade diferente de zero com ate 3 casas decimais.");
   const response = await storefrontService.adjustAdminProductStock(id, delta, await cookieHeader());
   if (response.ok) {
     revalidatePath("/admin/produtos");
     revalidatePath("/admin/estoque");
+    revalidatePath("/admin/estoque/entrada");
   }
   return response.ok ? { ok: true } : { ok: false, message: response.message };
 }
 
 export async function deleteAdminProductAction(id: string): Promise<ActionResult> {
+  if (!isUuid(id)) return invalid("Produto invalido.");
   const response = await storefrontService.deleteAdminProduct(id, await cookieHeader());
   if (response.ok) revalidatePath("/admin/produtos");
   return response.ok ? { ok: true } : { ok: false, message: response.message };
@@ -198,8 +202,8 @@ export async function saveAdminUnitAction(id: string | null, input: AdminUnitInp
   if (id !== null && !isUuid(id)) return invalid("Unidade invalida.");
   const cookie = await cookieHeader();
   const response = id
-    ? await storefrontService.updateAdminUnit(id, { name, abbreviation, active: Boolean(input.active) }, cookie)
-    : await storefrontService.createAdminUnit({ name, abbreviation }, cookie);
+    ? await storefrontService.updateAdminUnit(id, { name, abbreviation, active: Boolean(input.active), allowsFraction: input.allowsFraction }, cookie)
+    : await storefrontService.createAdminUnit({ name, abbreviation, allowsFraction: Boolean(input.allowsFraction) }, cookie);
   if (response.ok) revalidateUnitPaths();
   return result(response);
 }

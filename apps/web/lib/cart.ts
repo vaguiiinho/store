@@ -1,4 +1,5 @@
-import type { FeaturedProduct } from "./storefront-content";
+import { clampQuantity, DEFAULT_MAX_PER_ORDER, lineTotalCents } from "./quantity";
+import type { ApiPublicStock, FeaturedProduct } from "./storefront-content";
 
 export type CartItem = FeaturedProduct & {
   quantity: number;
@@ -9,6 +10,30 @@ export type CartState = {
 };
 
 export const CART_STORAGE_KEY = "loja-ritual-cart";
+
+/** Limites do item (unidade e teto por pedido), com padrao seguro para carrinhos antigos. */
+export function getCartLimits(item: { stock?: ApiPublicStock }) {
+  const stock = item.stock as Partial<NonNullable<ApiPublicStock>> | null | undefined;
+  const maxPerOrder = typeof stock?.maxPerOrder === "number" ? stock.maxPerOrder : DEFAULT_MAX_PER_ORDER;
+  return {
+    maxPerOrder,
+    allowsFraction: stock?.unit?.allowsFraction === true,
+    abbreviation: stock?.unit?.abbreviation ?? "un"
+  };
+}
+
+function normalizeStock(stock: unknown): NonNullable<ApiPublicStock> {
+  const legacy = (stock ?? {}) as { maxPerOrder?: unknown; inStock?: unknown; unit?: { abbreviation?: unknown; allowsFraction?: unknown } };
+  const hasShape = typeof legacy.maxPerOrder === "number";
+  return {
+    inStock: hasShape ? legacy.inStock !== false : true,
+    maxPerOrder: hasShape ? (legacy.maxPerOrder as number) : DEFAULT_MAX_PER_ORDER,
+    unit: {
+      abbreviation: typeof legacy.unit?.abbreviation === "string" ? legacy.unit.abbreviation : "un",
+      allowsFraction: hasShape && legacy.unit?.allowsFraction === true
+    }
+  };
+}
 
 export function createCartItem(product: FeaturedProduct, quantity = 1): CartItem {
   return {
@@ -35,16 +60,22 @@ export function loadCartFromStorage() {
       return { items: [] } satisfies CartState;
     }
 
-    return {
-      items: parsed.items.filter(
-        (item): item is CartItem =>
-          typeof item.slug === "string" &&
-          typeof item.name === "string" &&
-          typeof item.priceCents === "number" &&
-          typeof item.quantity === "number" &&
-          item.quantity > 0
-      )
-    } satisfies CartState;
+    const items: CartItem[] = [];
+    for (const raw of parsed.items) {
+      if (
+        !raw ||
+        typeof raw.slug !== "string" ||
+        typeof raw.name !== "string" ||
+        typeof raw.priceCents !== "number" ||
+        typeof raw.quantity !== "number"
+      ) {
+        continue;
+      }
+      const stock = normalizeStock(raw.stock);
+      const quantity = clampQuantity(raw.quantity, stock.maxPerOrder, stock.unit.allowsFraction);
+      if (quantity > 0) items.push({ ...raw, stock, quantity });
+    }
+    return { items } satisfies CartState;
   } catch {
     return { items: [] } satisfies CartState;
   }
@@ -59,9 +90,10 @@ export function persistCartToStorage(state: CartState) {
 }
 
 export function getCartItemCount(state: CartState) {
-  return state.items.reduce((sum, item) => sum + item.quantity, 0);
+  // Conta linhas: somar kg com un nao faz sentido no badge.
+  return state.items.length;
 }
 
 export function getCartSubtotal(state: CartState) {
-  return state.items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
+  return state.items.reduce((sum, item) => sum + lineTotalCents(item.priceCents, item.quantity), 0);
 }

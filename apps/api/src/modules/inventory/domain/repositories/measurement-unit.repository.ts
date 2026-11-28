@@ -8,5 +8,7 @@ export interface MeasurementUnitRepository {
   save(unit: MeasurementUnit): Promise<void>;
   delete(id: string): Promise<void>;
   countStocks(id: string): Promise<number>;
+  /** Estoques da unidade com `available` ou `reserved` fracionados. */
+  countFractionalStocks(unitId: string): Promise<number>;
   countStocksByUnit(): Promise<Record<string, number>>;
 }

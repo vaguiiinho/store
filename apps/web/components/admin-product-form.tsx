@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { formatCurrencyBRL } from "../lib/format";
+import { formatQuantity } from "../lib/quantity";
 import { saveAdminProductAction } from "../app/actions/storefront-actions";
 
 type FormCategory = { id: string; name: string; slug: string; active?: boolean };
@@ -244,7 +245,7 @@ export function AdminProductForm({ mode, product, categories, units = [] }: Admi
               </p>
               {product?.stock ? (
                 <p className="text-xs text-muted">
-                  Estoque: {product.stock.availableQuantity} {unit.abbreviation} disponível / {product.stock.reservedQuantity} {unit.abbreviation} reservado
+                  Estoque: {formatQuantity(product.stock.availableQuantity, unit.abbreviation)} disponível / {formatQuantity(product.stock.reservedQuantity, unit.abbreviation)} reservado
                 </p>
               ) : null}
             </div>

@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { PageHeader } from "../../../../components/page-header";
+import { formatQuantity } from "../../../../lib/quantity";
 import { requireAdmin } from "../../../../lib/session";
 import { AdminProductStatusControl } from "../../../../components/admin-product-status-control";
 import { getAdminProducts } from "../../../../lib/storefront-api";
 import { formatCurrencyBRL } from "../../../../lib/format";
-import { AdminProductInventoryControl } from "../../../../components/admin-product-inventory-control";
+import { AdminProductDeleteControl } from "../../../../components/admin-product-delete-control";
 
 function formatStock(available: number, reserved: number, unit: string) {
-  return `${available} ${unit} disponível, ${reserved} ${unit} reservado`;
+  return `${formatQuantity(available, unit)} disponível, ${formatQuantity(reserved, unit)} reservado`;
 }
 
 export default async function AdminProdutosPage() {
@@ -68,7 +69,7 @@ export default async function AdminProdutosPage() {
                     <AdminProductStatusControl productId={product.id} currentActive={product.active} />
                   </div>
 
-                  <div className="mt-3"><AdminProductInventoryControl productId={product.id} /></div>
+                  <div className="mt-3"><AdminProductDeleteControl productId={product.id} productName={product.name} /></div>
 
                   <div className="mt-4">
                     <Link

@@ -18,7 +18,7 @@ export default async function ProdutoPage({ params }: ProdutoPageProps) {
     notFound();
   }
 
-  const availableQuantity = product.stock?.availableQuantity ?? null;
+  const unit = product.stock?.unit.abbreviation;
 
   return (
     <>
@@ -34,9 +34,9 @@ export default async function ProdutoPage({ params }: ProdutoPageProps) {
 
         <aside className="space-y-4">
           <section className="surface-strong space-y-4 rounded-[28px] border border-[color:var(--border)] p-6">
-            <p className="text-3xl font-semibold tabular-nums">{formatCurrencyBRL(product.priceCents)}</p>
+            <p className="text-3xl font-semibold tabular-nums">{formatCurrencyBRL(product.priceCents)}{unit && unit !== "un" ? <span className="text-base font-normal text-muted"> por {unit}</span> : null}</p>
             <p className="text-sm text-muted">
-              {availableQuantity === null ? "Disponibilidade sob consulta" : availableQuantity > 0 ? "Disponível" : "Sem estoque"}
+              {!product.stock ? "Disponibilidade sob consulta" : product.stock.inStock ? "Disponível" : "Sem estoque"}
             </p>
             <AddToCartButton product={product} />
           </section>

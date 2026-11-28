@@ -1,4 +1,5 @@
 import { DomainError } from "../errors/domain-error";
+import { Quantity } from "./quantity.value-object";
 
 export class Money {
   private constructor(public readonly cents: number) {}
@@ -11,7 +12,14 @@ export class Money {
     return new Money(cents);
   }
 
-  multiply(quantity: number) {
-    return Money.create(this.cents * quantity, "Total");
+  /** Preco por unidade x quantidade, arredondado meio para cima por item (aritmetica inteira). */
+  multiplyByQuantity(quantity: Quantity) {
+    const scaled = this.cents * quantity.milli + 500;
+
+    if (!Number.isSafeInteger(scaled)) {
+      throw new DomainError("Total excede o limite.");
+    }
+
+    return Money.create(Math.floor(scaled / 1000), "Total");
   }
 }

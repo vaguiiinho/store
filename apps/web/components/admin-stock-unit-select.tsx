@@ -14,7 +14,13 @@ type Props = { productId: string; productName: string; currentUnitId: string; un
 export function AdminStockUnitSelect({ productId, productName, currentUnitId, units, hasBalance }: Props) {
   const router = useRouter();
   const [value, setValue] = useState(currentUnitId);
+  const [syncedUnitId, setSyncedUnitId] = useState(currentUnitId);
   const [error, setError] = useState<string | null>(null);
+  // Sincroniza com a unidade vinda do servidor (ex.: alterada em outra aba e trazida pelo refresh).
+  if (currentUnitId !== syncedUnitId) {
+    setSyncedUnitId(currentUnitId);
+    setValue(currentUnitId);
+  }
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const selectId = `stock-unit-${productId}`;

@@ -18,7 +18,7 @@ export class DeleteOrderUseCase {
     if (!order) throw new DomainError("Pedido nao encontrado.");
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       if (order.status !== OrderStatus.CANCELLED) {
-        for (const item of order.items) await this.stock.release(item.productId, item.variantId, item.quantity, tx);
+        for (const item of order.items) await this.stock.release(item.productId, item.variantId, item.quantityValue, tx);
       }
       await this.orders.delete(order.id, tx);
     });

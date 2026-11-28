@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteAdminCategoryAction, saveAdminCategoryAction } from "../app/actions/storefront-actions";
+import { announceAdmin } from "./admin-live-region";
 import { PencilIcon, TrashIcon } from "./icons";
 import type { AdminCategory } from "../src/services/storefront-api";
 
@@ -72,7 +73,10 @@ export function AdminCategoryActions({ item }: { item: AdminCategory }) {
   }
 
   function remove() {
-    run(() => deleteAdminCategoryAction(item.id), "Categoria excluída.", () => setMode("view"));
+    run(() => deleteAdminCategoryAction(item.id), "", () => {
+      setMode("view");
+      announceAdmin(`${subject[0].toUpperCase()}${subject.slice(1)} excluída.`);
+    });
   }
 
   const badge = item.active

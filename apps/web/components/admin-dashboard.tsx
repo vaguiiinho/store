@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { StatCard, StatError } from "./stat-card";
 import { formatCurrencyBRL } from "../lib/format";
-import type { AdminOrderSummary, ApiOrder, ApiProduct, ApiUser } from "../src/services/storefront-api";
+import { formatQuantity } from "../lib/quantity";
+import type { AdminOrderSummary, ApiAdminProduct, ApiOrder, ApiUser } from "../src/services/storefront-api";
 
 const LOW_STOCK_THRESHOLD = 5;
 const USERS_API_LIMIT = 100;
@@ -11,7 +12,7 @@ const buttonClass =
 
 type AdminDashboardProps = {
   summary: AdminOrderSummary | null;
-  products: ApiProduct[] | null;
+  products: ApiAdminProduct[] | null;
   users: ApiUser[] | null;
   recentOrders: ApiOrder[] | null;
 };
@@ -88,7 +89,7 @@ export function AdminDashboard({ summary, products, users, recentOrders }: Admin
                 <li key={product.id}>
                   <Link href={`/admin/produtos/${product.id}`} className="flex items-center justify-between gap-3 py-3 text-sm hover:opacity-80">
                     <span className="truncate font-semibold">{product.name}</span>
-                    <span className="tabular-nums text-[color:var(--danger)]">{product.stock?.availableQuantity} {product.stock?.unit.abbreviation}</span>
+                    <span className="tabular-nums text-[color:var(--danger)]">{formatQuantity(product.stock?.availableQuantity ?? 0, product.stock?.unit.abbreviation)}</span>
                   </Link>
                 </li>
               ))}

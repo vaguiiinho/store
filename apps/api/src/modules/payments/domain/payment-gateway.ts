@@ -23,8 +23,11 @@ export type PaymentGatewayAddress = {
 export type PaymentGatewayItem = {
   productId: string;
   productName: string;
+  /** Quantidade decimal (ate 3 casas). Gateways que exigem inteiro: enviar quantity 1 com totalCents. */
   quantity: number;
+  unitAbbreviation: string;
   unitPriceCents: number;
+  totalCents: number;
   variantId: string | null;
 };
 

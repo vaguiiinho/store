@@ -1,7 +1,7 @@
-import { IsInt, NotEquals } from "class-validator";
+import { IsNumber, NotEquals } from "class-validator";
 
 export class AdjustStockDto {
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false })
   @NotEquals(0)
   delta!: number;
 }

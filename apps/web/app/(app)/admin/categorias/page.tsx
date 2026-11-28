@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { AdminLiveRegion } from "../../../../components/admin-live-region";
 import { PageHeader } from "../../../../components/page-header";
 import { StatError } from "../../../../components/stat-card";
 import { AdminCategoryForm } from "../../../../components/admin-category-form";
@@ -29,6 +30,7 @@ export default async function AdminCategoriesPage() {
       <PageHeader title="Categorias" />
       <div className="space-y-6">
         <AdminCategoryForm />
+        <AdminLiveRegion />
         {sorted.length === 0 ? (
           <div className="surface rounded-[24px] p-8 text-center">
             <TagIcon className="mx-auto h-10 w-10 text-muted" />

@@ -1,14 +1,23 @@
 const DEFAULT_UNIT_ID = "00000000-0000-4000-8000-000000000101";
+const KG_UNIT_ID = "00000000-0000-4000-8000-000000000102";
 
 module.exports.seedUnits = [
   {
     id: DEFAULT_UNIT_ID,
     name: "Unidade",
-    abbreviation: "un"
+    abbreviation: "un",
+    allowsFraction: false
+  },
+  {
+    id: KG_UNIT_ID,
+    name: "Quilograma",
+    abbreviation: "kg",
+    allowsFraction: true
   }
 ];
 
 module.exports.DEFAULT_UNIT_ID = DEFAULT_UNIT_ID;
+module.exports.KG_UNIT_ID = KG_UNIT_ID;
 
 module.exports.seedCategories = [
   {
@@ -104,6 +113,25 @@ module.exports.seedProducts = [
       availableQuantity: 19,
       reservedQuantity: 0,
       unitId: DEFAULT_UNIT_ID
+    }
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000005",
+    name: "Café Especial em Grãos (a granel)",
+    slug: "cafe-especial-graos-granel",
+    description:
+      "Grãos torrados na semana, vendidos por quilo em qualquer quantidade. O preço é por kg.",
+    priceCents: 12990,
+    images: [
+      "https://images.unsplash.com/photo-1780341219526-a1b2ff5bbfda?auto=format&fit=crop&w=1200&h=900&q=82"
+    ],
+    categorySlug: "cafe",
+    stock: {
+      id: "20000000-0000-4000-8000-000000000005",
+      // Fracionado: so vale numa unidade com allowsFraction (kg).
+      availableQuantity: 12.5,
+      reservedQuantity: 0,
+      unitId: KG_UNIT_ID
     }
   }
 ];
