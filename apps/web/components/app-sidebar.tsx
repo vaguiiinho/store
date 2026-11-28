@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BoxIcon, ChevronIcon, CloseIcon, DashboardIcon, MenuIcon, ReceiptIcon, RulerIcon, StockIcon, StoreIcon, TagIcon, UsersIcon } from "./icons";
+import { BoxIcon, ChevronIcon, CloseIcon, DashboardIcon, MenuIcon, PlusIcon, ReceiptIcon, RulerIcon, StockIcon, StoreIcon, TagIcon, UsersIcon } from "./icons";
 import type { UserRole } from "../src/services/storefront-api";
 
-type NavItem = { href: string; label: string; icon: ReactNode };
+/** `exact`: so marca ativo na rota exata (evita "Visao geral" acender em /admin/estoque/entrada). */
+type NavItem = { href: string; label: string; icon: ReactNode; exact?: boolean };
 
 const mainItems: NavItem[] = [
   { href: "/", label: "Loja", icon: <StoreIcon /> },
@@ -30,7 +31,8 @@ const adminGroups: NavGroup[] = [
     label: "Estoque",
     icon: <StockIcon />,
     items: [
-      { href: "/admin/estoque", label: "Visão geral", icon: <StockIcon className="h-4 w-4" /> },
+      { href: "/admin/estoque", label: "Visão geral", icon: <StockIcon className="h-4 w-4" />, exact: true },
+      { href: "/admin/estoque/entrada", label: "Entrada", icon: <PlusIcon className="h-4 w-4" /> },
       { href: "/admin/unidades", label: "Unidades", icon: <RulerIcon className="h-4 w-4" /> }
     ]
   },
@@ -47,7 +49,8 @@ const usersItem: NavItem = { href: "/admin/usuarios", label: "Usuários", icon: 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--background)]";
 
-function isActive(pathname: string, href: string) {
+function isActive(pathname: string, href: string, exact = false) {
+  if (exact) return pathname === href;
   if (href === "/") return pathname === "/" || pathname.startsWith("/produto/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -66,14 +69,14 @@ export function AppSidebar({ role, topbarActions, footer, children }: AppSidebar
   const [open, setOpen] = useState(false);
   // Grupos de admin: o que contem a rota ativa nasce aberto; os demais comecam fechados.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(adminGroups.map((group) => [group.id, group.items.some((item) => isActive(pathname, item.href))]))
+    Object.fromEntries(adminGroups.map((group) => [group.id, group.items.some((item) => isActive(pathname, item.href, item.exact))]))
   );
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setOpen(false);
-    const activeGroup = adminGroups.find((group) => group.items.some((item) => isActive(pathname, item.href)));
+    const activeGroup = adminGroups.find((group) => group.items.some((item) => isActive(pathname, item.href, item.exact)));
     if (activeGroup) setOpenGroups((current) => (current[activeGroup.id] ? current : { ...current, [activeGroup.id]: true }));
   }, [pathname]);
 
@@ -96,7 +99,7 @@ export function AppSidebar({ role, topbarActions, footer, children }: AppSidebar
   }, [open]);
 
   function renderItem(item: NavItem, compact = false) {
-    const active = isActive(pathname, item.href);
+    const active = isActive(pathname, item.href, item.exact);
     return (
       <li key={item.href} className={`relative ${compact && active ? "before:absolute before:-left-[13px] before:top-1/2 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-[color:var(--accent)]" : ""}`}>
         <Link
@@ -117,7 +120,7 @@ export function AppSidebar({ role, topbarActions, footer, children }: AppSidebar
 
   function renderGroup(group: NavGroup) {
     const expanded = openGroups[group.id] ?? false;
-    const containsActive = group.items.some((item) => isActive(pathname, item.href));
+    const containsActive = group.items.some((item) => isActive(pathname, item.href, item.exact));
     const buttonId = `nav-group-btn-${group.id}`;
     const listId = `nav-group-${group.id}`;
     const highlight = containsActive && !expanded;
