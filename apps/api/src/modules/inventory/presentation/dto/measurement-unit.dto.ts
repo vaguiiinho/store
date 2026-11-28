@@ -1,4 +1,4 @@
-import { IsBoolean, IsNotEmpty, IsString, IsUUID, MaxLength } from "class-validator";
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 
 export class CreateMeasurementUnitDto {
   @IsString()
@@ -9,6 +9,10 @@ export class CreateMeasurementUnitDto {
   @IsString()
   @IsNotEmpty()
   abbreviation!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  allowsFraction?: boolean;
 }
 
 export class UpdateMeasurementUnitDto extends CreateMeasurementUnitDto {

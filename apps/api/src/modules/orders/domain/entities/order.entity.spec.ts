@@ -22,7 +22,7 @@ function createOrder() {
 
 test("pedido recalcula totais e não aceita item duplicado", () => {
   const order = createOrder();
-  const item = OrderItem.create({ id: ITEM_ID, productId: PRODUCT_ID, productName: "Produto", quantity: 2, unitPriceCents: 1000 });
+  const item = OrderItem.create({ id: ITEM_ID, productId: PRODUCT_ID, productName: "Produto", quantity: 2, unitPriceCents: 1000, unitAbbreviation: "un" });
   order.addItem(item);
   assert.equal(order.subtotalCents, 2000);
   assert.equal(order.totalCents, 3500);
@@ -44,7 +44,7 @@ test("cliente normaliza contato e rejeita dados invalidos", () => {
 });
 
 test("item e pagamento validam quantidade, dinheiro e referencias", () => {
-  assert.throws(() => OrderItem.create({ productId: PRODUCT_ID, productName: "Produto", quantity: 0, unitPriceCents: 1 }), /maior que zero/);
+  assert.throws(() => OrderItem.create({ productId: PRODUCT_ID, productName: "Produto", quantity: 0, unitPriceCents: 1, unitAbbreviation: "un" }), /maior que zero/);
   assert.throws(() => Payment.create({ orderId: ORDER_ID, method: PaymentMethod.PIX, amountCents: -1 }), /negativo/);
   const payment = Payment.create({ orderId: ORDER_ID, method: PaymentMethod.PIX, amountCents: 3500, instructions: [" Copie o codigo ", ""] });
   assert.equal(payment.instructions[0], "Copie o codigo");
@@ -56,4 +56,21 @@ test("pedido pago não pode ser cancelado pelo fluxo de expiração", () => {
   order.markPaid();
   assert.equal(order.status, OrderStatus.PAID);
   assert.throws(() => order.cancel(), /nao pode ser cancelado/);
+});
+
+test("item fracionado arredonda o total por item e o subtotal soma os itens arredondados", () => {
+  const order = createOrder();
+  order.addItem(OrderItem.create({ productId: PRODUCT_ID, productName: "Cafe", quantity: 0.5, unitPriceCents: 4990, unitAbbreviation: "kg" }));
+  order.addItem(OrderItem.create({ productName: "Cha", productId: "10000000-0000-4000-8000-000000000002", quantity: 0.333, unitPriceCents: 999, unitAbbreviation: "kg" }));
+  assert.deepEqual(order.items.map((item) => item.totalCents), [2495, 333]);
+  assert.equal(order.subtotalCents, 2828);
+  assert.equal(order.items[0].quantity, 0.5);
+  assert.equal(order.items[0].unitAbbreviation, "kg");
+});
+
+test("item rejeita mais de 3 casas, quantidade negativa e sigla vazia", () => {
+  const base = { productId: PRODUCT_ID, productName: "Produto", unitPriceCents: 1, unitAbbreviation: "kg" };
+  assert.throws(() => OrderItem.create({ ...base, quantity: 1.2345 }), /3 casas decimais/);
+  assert.throws(() => OrderItem.create({ ...base, quantity: -1 }), /negativa/);
+  assert.throws(() => OrderItem.create({ ...base, quantity: 1, unitAbbreviation: " " }), /obrigatorio/);
 });

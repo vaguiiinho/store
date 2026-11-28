@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../components/page-header";
 import { formatCurrencyBRL } from "../../../../lib/format";
+import { formatQuantity } from "../../../../lib/quantity";
 import { getOrderByNumber } from "../../../../lib/storefront-api";
 import { getCookieHeader } from "../../../../lib/session";
 
@@ -64,7 +65,7 @@ export default async function PedidoPage({ params, searchParams }: PedidoPagePro
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <h3 className="text-sm font-semibold text-[#1d1712]">{item.productName}</h3>
-                      <p className="mt-1 text-sm text-muted">{item.quantity} unidade(s)</p>
+                      <p className="mt-1 text-sm text-muted">{formatQuantity(item.quantity, item.unitAbbreviation)}</p>
                     </div>
                     <span className="text-sm font-semibold text-[#1d1712]">{formatCurrencyBRL(item.totalCents)}</span>
                   </div>

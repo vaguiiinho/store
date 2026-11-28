@@ -3,11 +3,11 @@ import {
   IsArray,
   IsEmail,
   IsEnum,
-  IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
-  Min,
   ValidateNested
 } from "class-validator";
 import { PaymentMethod } from "../../domain/entities/payment.entity";
@@ -76,8 +76,8 @@ class CreateOrderItemDto {
   @IsNotEmpty()
   productSlug!: string;
 
-  @IsInt()
-  @Min(1)
+  @IsNumber({ maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false })
+  @IsPositive()
   quantity!: number;
 
   @IsOptional()

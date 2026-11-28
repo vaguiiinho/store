@@ -46,6 +46,7 @@ function serializeOrder(order: Awaited<ReturnType<CreateOrderUseCase["execute"]>
       productId: item.productId,
       productName: item.productName,
       quantity: item.quantity,
+      unitAbbreviation: item.unitAbbreviation,
       unitPriceCents: item.unitPriceCents,
       variantId: item.variantId,
       totalCents: item.totalCents

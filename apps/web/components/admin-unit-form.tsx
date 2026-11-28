@@ -15,6 +15,7 @@ export function AdminUnitForm() {
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [abbreviation, setAbbreviation] = useState("");
+  const [allowsFraction, setAllowsFraction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -24,13 +25,14 @@ export function AdminUnitForm() {
     setError(null);
     setSuccess(null);
     startTransition(async () => {
-      const result = await saveAdminUnitAction(null, { name, abbreviation });
+      const result = await saveAdminUnitAction(null, { name, abbreviation, allowsFraction });
       if (!result.ok) {
         setError(result.message);
         return;
       }
       setName("");
       setAbbreviation("");
+      setAllowsFraction(false);
       setSuccess("Unidade criada.");
       router.refresh();
       nameRef.current?.focus();
@@ -50,6 +52,10 @@ export function AdminUnitForm() {
           <span className="text-sm font-semibold">Sigla</span>
           <input type="text" name="abbreviation" required maxLength={8} value={abbreviation} aria-invalid={error ? true : undefined} onChange={(event) => { setAbbreviation(event.target.value); }} aria-describedby="new-unit-abbreviation-help" className={`${inputClass} sm:w-28`} />
           <span id="new-unit-abbreviation-help" className="block text-xs text-muted">Ex.: kg, L, m²</span>
+        </label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-3">
+          <input type="checkbox" name="allowsFraction" checked={allowsFraction} onChange={(event) => setAllowsFraction(event.target.checked)} className="h-4 w-4" />
+          <span>Permite quantidade fracionada (ex.: 0,5 kg)</span>
         </label>
         <button type="submit" disabled={pending} className={`inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#1d1712] px-5 text-sm font-semibold text-white disabled:opacity-60 sm:h-10 ${focusRing}`}>
           <PlusIcon className="h-4 w-4" />

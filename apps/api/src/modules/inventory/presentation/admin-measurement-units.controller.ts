@@ -28,13 +28,23 @@ export class AdminMeasurementUnitsController {
 
   @Post("admin/measurement-units")
   create(@Body() body: CreateMeasurementUnitDto) {
-    return runUseCase(() => this.createUnit.execute({ name: body.name, abbreviation: body.abbreviation }));
+    return runUseCase(() => this.createUnit.execute({
+        name: body.name,
+        abbreviation: body.abbreviation,
+        allowsFraction: body.allowsFraction
+      }));
   }
 
   @Patch("admin/measurement-units/:id")
   update(@Param("id", uuid) id: string, @Body() body: UpdateMeasurementUnitDto) {
     return runUseCase(() =>
-      this.updateUnit.execute({ unitId: id, name: body.name, abbreviation: body.abbreviation, active: body.active })
+      this.updateUnit.execute({
+        unitId: id,
+        name: body.name,
+        abbreviation: body.abbreviation,
+        active: body.active,
+        allowsFraction: body.allowsFraction
+      })
     );
   }
 

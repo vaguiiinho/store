@@ -16,6 +16,8 @@ import { Address } from "../domain/entities/address.entity";
 import { Customer } from "../domain/entities/customer.entity";
 import { Order, OrderStatus } from "../domain/entities/order.entity";
 import { OrderItem } from "../domain/entities/order-item.entity";
+import { Quantity } from "../../shared/domain/value-objects/quantity.value-object";
+import { MAX_QUANTITY_PER_ORDER } from "../../inventory/domain/stock-limits";
 import { Payment, PaymentMethod } from "../domain/entities/payment.entity";
 
 export type ShippingRegion = "capital" | "interior" | "litoral";
@@ -49,6 +51,8 @@ export type CreateOrderInput = {
   items: CreateOrderItemInput[];
 };
 export type CreateOrderOutput = Order;
+
+type ResolvedOrderItemInput = Omit<CreateOrderItemInput, "quantity"> & { quantity: Quantity };
 
 const shippingTable: Record<ShippingRegion, number> = {
   capital: 1500,
@@ -84,18 +88,16 @@ export class CreateOrderUseCase {
       throw new DomainError("Adicione ao menos um item ao pedido.");
     }
 
+    // Soma em milesimos (sem ponto flutuante); a regra de inteiro/limite depende da unidade do estoque.
     const items = Array.from(
       input.items.reduce((grouped, item) => {
+        const quantity = this.parseQuantity(item.quantity);
         const key = `${item.productSlug}:${item.variantId ?? ""}`;
         const current = grouped.get(key);
-        grouped.set(key, current ? { ...current, quantity: current.quantity + item.quantity } : item);
+        grouped.set(key, current ? { ...current, quantity: current.quantity.add(quantity) } : { ...item, quantity });
         return grouped;
-      }, new Map<string, CreateOrderItemInput>()).values()
+      }, new Map<string, ResolvedOrderItemInput>()).values()
     );
-
-    if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0)) {
-      throw new DomainError("A quantidade de cada item deve ser um inteiro maior que zero.");
-    }
 
     const customerRecord = input.customer.email
       ? await this.customerRepository.findByEmail(input.customer.email)
@@ -149,6 +151,20 @@ export class CreateOrderUseCase {
         throw new DomainError(`Variacao indisponivel para ${product.slug}`);
       }
 
+      const stock = product.stock;
+
+      if (!stock) {
+        throw new DomainError(`Produto indisponivel: ${item.productSlug}`);
+      }
+
+      if (!stock.unit.allowsFraction && !item.quantity.isInteger) {
+        throw new DomainError(`A quantidade de ${item.productSlug} deve ser um numero inteiro.`);
+      }
+
+      if (item.quantity.milli > MAX_QUANTITY_PER_ORDER * 1000) {
+        throw new DomainError(`Quantidade maxima por pedido para ${item.productSlug} e ${MAX_QUANTITY_PER_ORDER}.`);
+      }
+
       order.addItem(
         OrderItem.create({
           id: randomUUID(),
@@ -156,6 +172,7 @@ export class CreateOrderUseCase {
           productName: product.name,
           quantity: item.quantity,
           unitPriceCents: product.priceCents,
+          unitAbbreviation: stock.unit.abbreviation,
           variantId: matchedVariant?.id ?? null
         })
       );
@@ -186,7 +203,9 @@ export class CreateOrderUseCase {
         productId: item.productId,
         productName: item.productName,
         quantity: item.quantity,
+        unitAbbreviation: item.unitAbbreviation,
         unitPriceCents: item.unitPriceCents,
+        totalCents: item.totalCents,
         variantId: item.variantId
       })),
       returnUrl: process.env.APP_URL ?? null,
@@ -240,5 +259,13 @@ export class CreateOrderUseCase {
     });
 
     return order;
+  }
+
+  private parseQuantity(value: number) {
+    try {
+      return Quantity.positive(value, { allowsFraction: true });
+    } catch {
+      throw new DomainError("A quantidade de cada item deve ser maior que zero e ter no maximo 3 casas decimais.");
+    }
   }
 }

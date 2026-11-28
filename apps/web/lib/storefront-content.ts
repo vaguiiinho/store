@@ -1,3 +1,10 @@
+/** Estoque publico: sem quantidades exatas. */
+export type ApiPublicStock = {
+  inStock: boolean;
+  maxPerOrder: number;
+  unit: { abbreviation: string; allowsFraction: boolean };
+} | null;
+
 export type FeaturedProduct = {
   slug: string;
   name: string;
@@ -16,9 +23,5 @@ export type FeaturedProduct = {
     value: string;
     sku?: string | null;
   }>;
-  stock?: {
-    availableQuantity: number;
-    reservedQuantity: number;
-    unit?: { id: string; name: string; abbreviation: string };
-  } | null;
+  stock?: ApiPublicStock;
 };

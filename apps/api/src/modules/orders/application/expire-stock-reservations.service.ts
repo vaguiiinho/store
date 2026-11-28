@@ -39,7 +39,7 @@ export class ExpireStockReservationsService implements OnModuleInit, OnModuleDes
       for (const order of orders) {
         await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
           for (const item of order.items) {
-            await this.stockRepository.release(item.productId, item.variantId, item.quantity, tx);
+            await this.stockRepository.release(item.productId, item.variantId, item.quantityValue, tx);
           }
           order.cancel();
           await this.orderRepository.save(order, tx);

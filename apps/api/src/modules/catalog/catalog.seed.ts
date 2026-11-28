@@ -13,12 +13,9 @@ export class CatalogSeedService implements OnModuleInit {
       return;
     }
 
+    const unitIds = new Map<string, string>();
     for (const unit of seedUnits) {
-      await this.prisma.measurementUnit.upsert({
-        where: { id: unit.id },
-        create: { id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: true },
-        update: {}
-      });
+      unitIds.set(unit.id, await this.ensureUnit(unit));
     }
 
     for (const category of seedCategories) {
@@ -46,7 +43,7 @@ export class CatalogSeedService implements OnModuleInit {
           stock: {
             create: {
               id: product.stock.id,
-              unit: { connect: { id: product.stock.unitId } },
+              unit: { connect: { id: unitIds.get(product.stock.unitId) ?? product.stock.unitId } },
               availableQuantity: product.stock.availableQuantity,
               reservedQuantity: product.stock.reservedQuantity
             }
@@ -54,5 +51,32 @@ export class CatalogSeedService implements OnModuleInit {
         }
       });
     }
+  }
+  /** Reaproveita uma unidade de mesma sigla (sem caso) criada pelo admin; ver prisma/seed.js. */
+  private async ensureUnit(unit: (typeof seedUnits)[number]) {
+    const existing =
+      (await this.prisma.measurementUnit.findUnique({ where: { id: unit.id } })) ??
+      (await this.prisma.measurementUnit.findFirst({
+        where: { abbreviation: { equals: unit.abbreviation, mode: "insensitive" } }
+      }));
+
+    if (!existing) {
+      await this.prisma.measurementUnit.create({
+        data: {
+          id: unit.id,
+          name: unit.name,
+          abbreviation: unit.abbreviation,
+          active: true,
+          allowsFraction: unit.allowsFraction
+        }
+      });
+      return unit.id;
+    }
+
+    if (unit.allowsFraction && !existing.allowsFraction) {
+      await this.prisma.measurementUnit.update({ where: { id: existing.id }, data: { allowsFraction: true } });
+    }
+
+    return existing.id;
   }
 }

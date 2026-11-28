@@ -20,7 +20,7 @@ export class ChangeStockUnitUseCase {
     if (!unit) throw new DomainError("Unidade de medida nao encontrada.");
 
     stock.changeUnit(unit);
-    await this.stocks.changeUnit(stock.id, stock.unit.id);
+    await this.stocks.changeUnit(stock.id, stock.unit.id, !stock.unit.allowsFraction);
 
     return { productId: stock.productId, stockId: stock.id, unit: toUnitOutput(stock.unit) };
   }

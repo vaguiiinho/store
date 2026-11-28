@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import { decimalToQuantity } from "../../../../infrastructure/prisma/decimal-quantity";
 import { PrismaService } from "../../../../infrastructure/prisma/prisma.service";
 import { Address } from "../../domain/entities/address.entity";
 import { Customer } from "../../domain/entities/customer.entity";
@@ -42,7 +43,8 @@ type PrismaOrderRecord = {
     id: string;
     productId: string;
     productName: string;
-    quantity: number;
+    quantity: Prisma.Decimal;
+    unitAbbreviation: string;
     unitPriceCents: number;
     variantId: string | null;
   }>;
@@ -95,7 +97,8 @@ function mapOrder(record: PrismaOrderRecord) {
         id: item.id,
         productId: item.productId,
         productName: item.productName,
-        quantity: item.quantity,
+        quantity: decimalToQuantity(item.quantity, "Quantidade do item do pedido"),
+        unitAbbreviation: item.unitAbbreviation,
         unitPriceCents: item.unitPriceCents,
         variantId: item.variantId
       })
@@ -264,7 +267,8 @@ export class PrismaOrderRepository implements OrderRepository {
             id: item.id,
             productId: item.productId,
             productName: item.productName,
-            quantity: item.quantity,
+            quantity: item.quantityValue.toDecimalString(),
+            unitAbbreviation: item.unitAbbreviation,
             unitPriceCents: item.unitPriceCents,
             variantId: item.variantId,
             totalCents: item.totalCents

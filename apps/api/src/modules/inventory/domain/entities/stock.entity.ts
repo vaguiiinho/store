@@ -1,37 +1,41 @@
 import { DomainError } from "../../../shared/domain/errors/domain-error";
-import { NonNegativeQuantity } from "../../../shared/domain/value-objects/non-negative-quantity.value-object";
+import { Quantity } from "../../../shared/domain/value-objects/quantity.value-object";
 import { MeasurementUnit } from "./measurement-unit.entity";
 import { EntityId } from "../../../shared/domain/value-objects/entity-id.value-object";
+import { MAX_QUANTITY_PER_ORDER } from "../stock-limits";
 
 export type StockProps = {
   id?: string;
   productId: string;
   variantId?: string | null;
-  availableQuantity?: number;
-  reservedQuantity?: number;
+  availableQuantity?: Quantity | number;
+  reservedQuantity?: Quantity | number;
   unit: MeasurementUnit;
 };
+
+function toQuantity(value: Quantity | number | undefined, field: string) {
+  if (value instanceof Quantity) return value;
+  // Reconstituicao: valida so sinal e 3 casas (a regra de inteiro depende da unidade, ver D3).
+  return Quantity.create(value ?? 0, { allowsFraction: true, field });
+}
 
 export class Stock {
   constructor(
     public readonly id: string,
     public readonly productId: string,
     public readonly variantId: string | null = null,
-    private availableQuantity = 0,
-    private reservedQuantity = 0,
+    private availableQty: Quantity = Quantity.zero(),
+    private reservedQty: Quantity = Quantity.zero(),
     public unit: MeasurementUnit
   ) {}
 
   static create(props: StockProps) {
-    const availableQuantity = NonNegativeQuantity.create(props.availableQuantity ?? 0, "Estoque disponivel");
-    const reservedQuantity = NonNegativeQuantity.create(props.reservedQuantity ?? 0, "Estoque reservado");
-
     return new Stock(
       EntityId.create(props.id, "ID do estoque").value,
       EntityId.create(props.productId, "ID do produto do estoque").value,
       props.variantId ? EntityId.create(props.variantId, "ID da variacao do estoque").value : null,
-      availableQuantity.value,
-      reservedQuantity.value,
+      toQuantity(props.availableQuantity, "Estoque disponivel"),
+      toQuantity(props.reservedQuantity, "Estoque reservado"),
       props.unit
     );
   }
@@ -48,46 +52,89 @@ export class Stock {
     }
 
     unit.ensureAssignable();
+
+    if (!unit.allowsFraction && (!this.availableQty.isInteger || !this.reservedQty.isInteger)) {
+      throw new DomainError(
+        "Estoque possui quantidade fracionada. Ajuste para um valor inteiro antes de trocar para esta unidade."
+      );
+    }
+
     this.unit = unit;
   }
 
+  get availableQuantity() {
+    return this.availableQty;
+  }
+
+  get reservedQuantity() {
+    return this.reservedQty;
+  }
+
   get available() {
-    return this.availableQuantity;
+    return this.availableQty.value;
   }
 
   get reserved() {
-    return this.reservedQuantity;
+    return this.reservedQty.value;
   }
 
-  reserve(quantity: number) {
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      throw new DomainError("Quantidade de reserva deve ser maior que zero.");
-    }
+  get inStock() {
+    return this.availableQty.milli > 0;
+  }
 
-    if (this.availableQuantity < quantity) {
+  /** Quantidade positiva valida para a unidade atual (inteira quando a unidade nao permite fracao). */
+  quantityFor(value: number, field = "Quantidade") {
+    return Quantity.positive(value, { allowsFraction: this.unit.allowsFraction, field });
+  }
+
+  maxPerOrder() {
+    return this.availableQty.min(Quantity.fromMilli(MAX_QUANTITY_PER_ORDER * 1000)).value;
+  }
+
+  reserve(quantity: Quantity | number) {
+    const amount = this.validated(quantity, "Quantidade de reserva");
+
+    if (this.availableQty.compare(amount) < 0) {
       throw new DomainError("Estoque insuficiente para reserva.");
     }
 
-    this.availableQuantity -= quantity;
-    this.reservedQuantity += quantity;
+    this.availableQty = this.availableQty.subtract(amount);
+    this.reservedQty = this.reservedQty.add(amount);
   }
 
-  release(quantity: number) {
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      throw new DomainError("Quantidade de liberacao deve ser maior que zero.");
-    }
+  release(quantity: Quantity | number) {
+    const amount = this.validated(quantity, "Quantidade de liberacao");
 
-    if (this.reservedQuantity < quantity) {
+    if (this.reservedQty.compare(amount) < 0) {
       throw new DomainError("Nao ha estoque reservado suficiente.");
     }
 
-    this.availableQuantity += quantity;
-    this.reservedQuantity -= quantity;
+    this.availableQty = this.availableQty.add(amount);
+    this.reservedQty = this.reservedQty.subtract(amount);
   }
 
   adjustAvailable(delta: number) {
-    if (!Number.isInteger(delta) || delta === 0) throw new DomainError("Ajuste de estoque deve ser um inteiro diferente de zero.");
-    if (this.availableQuantity + delta < 0) throw new DomainError("Estoque insuficiente para esta retirada.");
-    this.availableQuantity += delta;
+    if (delta === 0) throw new DomainError("Ajuste de estoque deve ser diferente de zero.");
+
+    const amount = this.quantityFor(Math.abs(delta), "Ajuste de estoque");
+
+    if (delta < 0) {
+      if (this.availableQty.compare(amount) < 0) throw new DomainError("Estoque insuficiente para esta retirada.");
+      this.availableQty = this.availableQty.subtract(amount);
+      return;
+    }
+
+    this.availableQty = this.availableQty.add(amount);
+  }
+
+  private validated(quantity: Quantity | number, field: string) {
+    const amount = typeof quantity === "number" ? this.quantityFor(quantity, field) : quantity;
+
+    if (amount.milli === 0) throw new DomainError(`${field} deve ser maior que zero.`);
+    if (!this.unit.allowsFraction && !amount.isInteger) {
+      throw new DomainError(`${field} deve ser um numero inteiro para esta unidade.`);
+    }
+
+    return amount;
   }
 }

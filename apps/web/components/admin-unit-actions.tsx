@@ -24,6 +24,7 @@ export function AdminUnitActions({ item }: { item: AdminUnit }) {
   const [mode, setMode] = useState<Mode>("view");
   const [name, setName] = useState(item.name);
   const [abbreviation, setAbbreviation] = useState(item.abbreviation);
+  const [allowsFraction, setAllowsFraction] = useState(item.allowsFraction);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
@@ -65,11 +66,11 @@ export function AdminUnitActions({ item }: { item: AdminUnit }) {
   }
 
   function saveEdit() {
-    run(() => saveAdminUnitAction(item.id, { name, abbreviation, active: item.active }), "Unidade atualizada.", () => backToView(true));
+    run(() => saveAdminUnitAction(item.id, { name, abbreviation, active: item.active, allowsFraction }), "Unidade atualizada.", () => backToView(true));
   }
 
   function toggleActive() {
-    run(() => saveAdminUnitAction(item.id, { name: item.name, abbreviation: item.abbreviation, active: !item.active }), item.active ? "Unidade desativada." : "Unidade ativada.");
+    run(() => saveAdminUnitAction(item.id, { name: item.name, abbreviation: item.abbreviation, active: !item.active, allowsFraction: item.allowsFraction }), item.active ? "Unidade desativada." : "Unidade ativada.");
   }
 
   function remove() {
@@ -99,16 +100,20 @@ export function AdminUnitActions({ item }: { item: AdminUnit }) {
             <span className="text-sm font-semibold">Sigla</span>
             <input type="text" required maxLength={8} value={abbreviation} onChange={(event) => setAbbreviation(event.target.value)} aria-invalid={error ? true : undefined} className={`${inputClass} sm:w-28`} />
           </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-3">
+            <input type="checkbox" checked={allowsFraction} onChange={(event) => setAllowsFraction(event.target.checked)} className="h-4 w-4" />
+            <span>Permite quantidade fracionada (ex.: 0,5 kg)</span>
+          </label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={`${buttonClass} bg-[#1d1712] text-white`}>{pending ? "Salvando..." : "Salvar"}</button>
-            <button type="button" disabled={pending} onClick={() => { setName(item.name); setAbbreviation(item.abbreviation); backToView(true); }} className={buttonClass}>Cancelar</button>
+            <button type="button" disabled={pending} onClick={() => { setName(item.name); setAbbreviation(item.abbreviation); setAllowsFraction(item.allowsFraction); backToView(true); }} className={buttonClass}>Cancelar</button>
           </div>
         </form>
       ) : (
         <div className="space-y-3 md:grid md:grid-cols-[1fr_auto_auto] md:items-center md:gap-4 md:space-y-0">
           <div className="min-w-0">
             <p className="font-semibold">{item.name}</p>
-            <p className="text-xs text-muted ">{item.abbreviation}</p>
+            <p className="text-xs text-muted">{item.abbreviation} · Fração: {item.allowsFraction ? "sim" : "não"}</p>
           </div>
           <p className="flex items-center gap-3 text-sm text-muted">
             <span className="tabular-nums">{countLabel(count)}</span>

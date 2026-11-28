@@ -4,8 +4,8 @@ import { formatCurrencyBRL } from "../lib/format";
 import type { FeaturedProduct } from "../lib/storefront-content";
 
 export function ProductCard({ product }: { product: FeaturedProduct }) {
-  const available = product.stock?.availableQuantity ?? null;
-  const soldOut = available !== null && available <= 0;
+  const soldOut = !product.stock?.inStock;
+  const unit = product.stock?.unit.abbreviation;
 
   return (
     <article className="surface group flex flex-col overflow-hidden rounded-[28px] transition hover:border-[color:rgba(124,79,36,0.34)]">
@@ -33,7 +33,7 @@ export function ProductCard({ product }: { product: FeaturedProduct }) {
         </Link>
         <div className="mt-auto flex items-center justify-between gap-3">
           <div>
-            <p className="text-lg font-semibold tabular-nums">{formatCurrencyBRL(product.priceCents)}</p>
+            <p className="text-lg font-semibold tabular-nums">{formatCurrencyBRL(product.priceCents)}{unit && unit !== "un" ? <span className="text-sm font-normal text-muted"> / {unit}</span> : null}</p>
             {soldOut ? <p className="text-xs font-semibold text-[color:var(--danger)]">Sem estoque</p> : null}
           </div>
           <AddToCartButton product={product} variant="icon" />

@@ -24,3 +24,15 @@ test("unidade renomeia, ativa/desativa e bloqueia atribuicao quando inativa", ()
   unit.activate();
   unit.ensureAssignable();
 });
+
+test("unidade nasce sem fracao e liga/desliga com a guarda de estoques fracionados", () => {
+  const unit = MeasurementUnit.create({ name: "Quilo", abbreviation: "kg" });
+  assert.equal(unit.allowsFraction, false);
+  assert.equal(MeasurementUnit.create({ name: "Litro", abbreviation: "L", allowsFraction: true }).allowsFraction, true);
+  unit.allowFraction();
+  assert.equal(unit.allowsFraction, true);
+  assert.throws(() => unit.disallowFraction(2), /estoques com quantidade fracionada/);
+  assert.equal(unit.allowsFraction, true);
+  unit.disallowFraction(0);
+  assert.equal(unit.allowsFraction, false);
+});

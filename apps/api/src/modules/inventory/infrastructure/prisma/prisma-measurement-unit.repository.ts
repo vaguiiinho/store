@@ -5,7 +5,7 @@ import { DomainError } from "../../../shared/domain/errors/domain-error";
 import { MeasurementUnit } from "../../domain/entities/measurement-unit.entity";
 import { MeasurementUnitRepository } from "../../domain/repositories/measurement-unit.repository";
 
-type PrismaUnitRecord = { id: string; name: string; abbreviation: string; active: boolean };
+type PrismaUnitRecord = { id: string; name: string; abbreviation: string; active: boolean; allowsFraction: boolean };
 
 @Injectable()
 export class PrismaMeasurementUnitRepository implements MeasurementUnitRepository {
@@ -32,8 +32,8 @@ export class PrismaMeasurementUnitRepository implements MeasurementUnitRepositor
     try {
       await this.prisma.measurementUnit.upsert({
         where: { id: unit.id },
-        create: { id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: unit.active },
-        update: { name: unit.name, abbreviation: unit.abbreviation, active: unit.active }
+        create: { id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: unit.active, allowsFraction: unit.allowsFraction },
+        update: { name: unit.name, abbreviation: unit.abbreviation, active: unit.active, allowsFraction: unit.allowsFraction }
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -58,12 +58,27 @@ export class PrismaMeasurementUnitRepository implements MeasurementUnitRepositor
     return this.prisma.stock.count({ where: { unitId: id } });
   }
 
+  async countFractionalStocks(unitId: string) {
+    const rows = await this.prisma.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+      SELECT count(*)::int AS "count" FROM "Stock"
+      WHERE "unitId" = ${unitId}
+        AND ("availableQuantity" <> trunc("availableQuantity") OR "reservedQuantity" <> trunc("reservedQuantity"))
+    `);
+    return rows[0]?.count ?? 0;
+  }
+
   async countStocksByUnit() {
     const groups = await this.prisma.stock.groupBy({ by: ["unitId"], _count: { _all: true } });
     return Object.fromEntries(groups.map((group) => [group.unitId, group._count._all]));
   }
 
   private toEntity(unit: PrismaUnitRecord) {
-    return MeasurementUnit.create({ id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: unit.active });
+    return MeasurementUnit.create({
+      id: unit.id,
+      name: unit.name,
+      abbreviation: unit.abbreviation,
+      active: unit.active,
+      allowsFraction: unit.allowsFraction
+    });
   }
 }

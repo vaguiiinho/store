@@ -4,14 +4,42 @@ const { seedUnits, seedCategories, seedProducts } = require("./seed-data");
 
 const prisma = new PrismaClient();
 
-async function seedCatalog() {
-  for (const unit of seedUnits) {
-    await prisma.measurementUnit.upsert({
-      where: { id: unit.id },
-      create: { id: unit.id, name: unit.name, abbreviation: unit.abbreviation, active: true },
-      // Nao sobrescreve nome, sigla nem "active": o admin pode ter editado ou desativado a unidade.
-      update: {}
+/**
+ * Garante a unidade do seed e devolve o id real. Reaproveita uma unidade com a mesma sigla (sem caso)
+ * criada pelo admin com outro id (ex.: "kg"), em vez de violar a unicidade da sigla. Nao sobrescreve
+ * nome, sigla nem "active"; so liga "allowsFraction" quando o seed precisa (ligar nunca invalida dados).
+ */
+async function ensureUnit(unit) {
+  const existing =
+    (await prisma.measurementUnit.findUnique({ where: { id: unit.id } })) ??
+    (await prisma.measurementUnit.findFirst({
+      where: { abbreviation: { equals: unit.abbreviation, mode: "insensitive" } }
+    }));
+
+  if (!existing) {
+    await prisma.measurementUnit.create({
+      data: {
+        id: unit.id,
+        name: unit.name,
+        abbreviation: unit.abbreviation,
+        active: true,
+        allowsFraction: unit.allowsFraction
+      }
     });
+    return unit.id;
+  }
+
+  if (unit.allowsFraction && !existing.allowsFraction) {
+    await prisma.measurementUnit.update({ where: { id: existing.id }, data: { allowsFraction: true } });
+  }
+
+  return existing.id;
+}
+
+async function seedCatalog() {
+  const unitIds = new Map();
+  for (const unit of seedUnits) {
+    unitIds.set(unit.id, await ensureUnit(unit));
   }
 
   for (const category of seedCategories) {
@@ -61,12 +89,12 @@ async function seedCatalog() {
       create: {
         id: product.stock.id,
         productId: product.id,
-        unitId: product.stock.unitId,
+        unitId: unitIds.get(product.stock.unitId),
         availableQuantity: product.stock.availableQuantity,
         reservedQuantity: product.stock.reservedQuantity
       },
       update: {
-        unitId: product.stock.unitId,
+        unitId: unitIds.get(product.stock.unitId),
         availableQuantity: product.stock.availableQuantity,
         reservedQuantity: product.stock.reservedQuantity
       }

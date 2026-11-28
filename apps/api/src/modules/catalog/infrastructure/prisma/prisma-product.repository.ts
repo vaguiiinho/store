@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
+import { decimalToQuantity } from "../../../../infrastructure/prisma/decimal-quantity";
 import { withPrismaErrors } from "../../../../infrastructure/prisma/prisma-errors";
 import { PrismaService } from "../../../../infrastructure/prisma/prisma.service";
 import { Category } from "../../domain/entities/category.entity";
@@ -34,9 +36,9 @@ type PrismaProductRecord = {
     id: string;
     productId: string;
     variantId: string | null;
-    availableQuantity: number;
-    reservedQuantity: number;
-    unit: { id: string; name: string; abbreviation: string; active: boolean };
+    availableQuantity: Prisma.Decimal;
+    reservedQuantity: Prisma.Decimal;
+    unit: { id: string; name: string; abbreviation: string; active: boolean; allowsFraction: boolean };
   } | null;
 };
 
@@ -94,8 +96,8 @@ export class PrismaProductRepository implements ProductRepository {
           ? {
               create: {
                 id: product.stock.id,
-                availableQuantity: product.stock.available,
-                reservedQuantity: product.stock.reserved,
+                availableQuantity: product.stock.availableQuantity.toDecimalString(),
+                reservedQuantity: product.stock.reservedQuantity.toDecimalString(),
                 unit: { connect: { id: product.stock.unit.id } }
               }
             }
@@ -161,8 +163,8 @@ export class PrismaProductRepository implements ProductRepository {
             id: product.stock.id,
             productId: product.id,
             variantId: product.stock.variantId,
-            availableQuantity: product.stock.availableQuantity,
-            reservedQuantity: product.stock.reservedQuantity,
+            availableQuantity: decimalToQuantity(product.stock.availableQuantity, "Estoque disponivel"),
+            reservedQuantity: decimalToQuantity(product.stock.reservedQuantity, "Estoque reservado"),
             unit: MeasurementUnit.create(product.stock.unit)
           })
         : null

@@ -18,9 +18,8 @@ export function AddToCartButton({ product, variant = "full" }: AddToCartButtonPr
   const [isPending, startTransition] = useTransition();
   const [added, setAdded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const availableQuantity = product.stock?.availableQuantity ?? null;
   const inCart = items.find((item) => item.slug === product.slug)?.quantity ?? 0;
-  const isSoldOut = typeof availableQuantity === "number" && (availableQuantity <= 0 || inCart >= availableQuantity);
+  const isSoldOut = !product.stock?.inStock || inCart >= product.stock.maxPerOrder;
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);

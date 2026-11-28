@@ -69,7 +69,7 @@ export class HandlePaymentWebhookUseCase {
     }
 
     for (const item of order.items) {
-      await this.stockRepository.release(item.productId, item.variantId, item.quantity, tx);
+      await this.stockRepository.release(item.productId, item.variantId, item.quantityValue, tx);
     }
   }
 }

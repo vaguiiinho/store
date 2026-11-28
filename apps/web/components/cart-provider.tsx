@@ -3,12 +3,14 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   createCartItem,
+  getCartLimits,
   getCartItemCount,
   getCartSubtotal,
   loadCartFromStorage,
   persistCartToStorage,
   type CartState
 } from "../lib/cart";
+import { clampQuantity, fromMilli, toMilli } from "../lib/quantity";
 import type { FeaturedProduct } from "../lib/storefront-content";
 
 type CartContextValue = {
@@ -48,26 +50,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
       subtotalCents: getCartSubtotal(state),
       hydrated,
       addItem: (product) => {
-        const availableQuantity = product.stock?.availableQuantity;
+        if (!product.stock?.inStock) return;
+        const { maxPerOrder, allowsFraction } = getCartLimits(product);
         setState((current) => {
           const existingItem = current.items.find((item) => item.slug === product.slug);
+          const currentQuantity = existingItem?.quantity ?? 0;
 
-          if (typeof availableQuantity === "number" && (existingItem?.quantity ?? 0) >= availableQuantity) {
+          if (currentQuantity >= maxPerOrder) {
             return current;
           }
+
+          const next = clampQuantity(fromMilli(toMilli(currentQuantity) + toMilli(Math.min(1, maxPerOrder))), maxPerOrder, allowsFraction);
+          if (next <= 0) return current;
 
           if (existingItem) {
             return {
               items: current.items.map((item) =>
-                item.slug === product.slug
-                  ? { ...item, quantity: item.quantity + 1 }
-                  : item
+                item.slug === product.slug ? { ...item, stock: product.stock, quantity: next } : item
               )
             };
           }
 
           return {
-            items: [...current.items, createCartItem(product)]
+            items: [...current.items, createCartItem(product, next)]
           };
         });
       },
@@ -81,8 +86,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           items: current.items
             .map((item) => {
               if (item.slug !== slug) return item;
-              const maximum = item.stock?.availableQuantity;
-              return { ...item, quantity: typeof maximum === "number" ? Math.min(quantity, maximum) : quantity };
+              const { maxPerOrder, allowsFraction } = getCartLimits(item);
+              return { ...item, quantity: clampQuantity(quantity, maxPerOrder, allowsFraction) };
             })
             .filter((item) => item.quantity > 0)
         }));
