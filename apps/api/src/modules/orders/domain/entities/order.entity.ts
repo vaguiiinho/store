@@ -17,6 +17,8 @@ export enum OrderStatus {
   CANCELLED = "CANCELLED"
 }
 
+export type OrderStockEffect = "release" | "consume" | "none";
+
 export const PENDING_PAYMENT_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([OrderStatus.CREATED, OrderStatus.AWAITING_PAYMENT]);
 export const IN_PROGRESS_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.SHIPPED]);
 export const REVENUE_ORDER_STATUSES: readonly OrderStatus[] = Object.freeze([
@@ -107,6 +109,11 @@ export class Order {
     return this.subtotalCents + this.shippingCents;
   }
 
+  /** Pedido ainda segura estoque reservado (nao pago e nao cancelado). */
+  get holdsReservation() {
+    return PENDING_PAYMENT_ORDER_STATUSES.includes(this.status);
+  }
+
   markAwaitingPayment() {
     this.status = OrderStatus.AWAITING_PAYMENT;
   }
@@ -123,12 +130,33 @@ export class Order {
     this.status = OrderStatus.CANCELLED;
   }
 
-  changeStatus(status: OrderStatus) {
+  /**
+   * Troca de status e devolve o efeito no estoque reservado:
+   * - pendente -> cancelado: "release" (volta ao disponivel);
+   * - pendente -> pago/em preparo/enviado/entregue: "consume" (baixa da reserva);
+   * - demais: "none". Nao permite reabrir cancelado nem voltar a pendente.
+   */
+  changeStatus(status: OrderStatus): OrderStockEffect {
+    if (status === this.status) return "none";
+
+    if (this.status === OrderStatus.CANCELLED) {
+      throw new DomainError("Pedido cancelado nao pode ser reaberto.");
+    }
+
+    const holding = this.holdsReservation;
+
+    if (PENDING_PAYMENT_ORDER_STATUSES.includes(status)) {
+      if (!holding) throw new DomainError("Pedido ja confirmado nao pode voltar a aguardar pagamento.");
+      this.status = status;
+      return "none";
+    }
+
     if (status === OrderStatus.CANCELLED) {
       this.cancel();
-      return;
+      return holding ? "release" : "none";
     }
 
     this.status = status;
+    return holding ? "consume" : "none";
   }
 }

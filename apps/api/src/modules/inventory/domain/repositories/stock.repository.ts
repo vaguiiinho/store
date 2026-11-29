@@ -20,6 +20,13 @@ export interface StockRepository {
     quantity: Quantity,
     tx?: Prisma.TransactionClient
   ): Promise<Stock>;
+  /** Baixa atomica da reserva (reservado -= quantidade), usada quando o pedido e pago. */
+  consume(
+    productId: string,
+    variantId: string | null,
+    quantity: Quantity,
+    tx?: Prisma.TransactionClient
+  ): Promise<Stock>;
   save(stock: Stock, tx?: Prisma.TransactionClient): Promise<void>;
   /**
    * Atualiza somente `unitId` (evita lost update das quantidades). Com `requireIntegerQuantities`,

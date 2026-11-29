@@ -97,6 +97,34 @@ export class PrismaStockRepository implements StockRepository {
     return this.toEntity(updatedStock);
   }
 
+  async consume(productId: string, variantId: string | null, quantity: Quantity, tx?: Prisma.TransactionClient) {
+    const client = tx ?? this.prisma;
+    const stock = await this.findByProductAndVariant(productId, variantId);
+
+    if (!stock) {
+      throw new DomainError("Estoque nao encontrado.");
+    }
+
+    const amount = quantity.toDecimalString();
+    // Guarda atomica: so baixa se ainda houver reserva suficiente.
+    const result = await client.stock.updateMany({
+      where: { id: stock.id, reservedQuantity: { gte: amount } },
+      data: { reservedQuantity: { decrement: amount } }
+    });
+
+    if (result.count === 0) {
+      throw new DomainError("Nao ha estoque reservado suficiente.");
+    }
+
+    const updatedStock = await client.stock.findUnique({ where: { id: stock.id }, include: withUnit });
+
+    if (!updatedStock) {
+      throw new DomainError("Estoque nao encontrado.");
+    }
+
+    return this.toEntity(updatedStock);
+  }
+
   async release(productId: string, variantId: string | null, quantity: Quantity, tx?: Prisma.TransactionClient) {
     const client = tx ?? this.prisma;
     const stock = await this.findByProductAndVariant(productId, variantId);

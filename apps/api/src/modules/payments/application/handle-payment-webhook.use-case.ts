@@ -41,16 +41,22 @@ export class HandlePaymentWebhookUseCase {
 
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       if (input.status === PaymentStatus.PAID) {
-        order.markPaid();
         payment.markPaid();
-      } else if (input.status === PaymentStatus.DECLINED || input.status === PaymentStatus.CANCELLED) {
-        if (order.status !== OrderStatus.PAID && order.status !== OrderStatus.CANCELLED) {
-          await this.releaseReservedStocks(order, tx);
+        // Pago depois de expirado/cancelado: o estoque ja voltou; o pedido segue cancelado
+        // e o pagamento fica PAID para o admin tratar o estorno.
+        if (order.status !== OrderStatus.CANCELLED && order.changeStatus(OrderStatus.PAID) === "consume") {
+          for (const item of order.items) {
+            await this.stockRepository.consume(item.productId, item.variantId, item.quantityValue, tx);
+          }
         }
-
-        order.cancel();
+      } else if (input.status === PaymentStatus.DECLINED || input.status === PaymentStatus.CANCELLED) {
+        // So cancela pedido que ainda segura reserva; pedido ja pago/enviado nao e revertido aqui.
+        if (order.holdsReservation) {
+          await this.releaseReservedStocks(order, tx);
+          order.cancel();
+        }
         payment.status = input.status;
-      } else {
+      } else if (order.holdsReservation) {
         order.markAwaitingPayment();
       }
 

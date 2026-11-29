@@ -6,7 +6,6 @@ import { StockRepository } from "../../inventory/domain/repositories/stock.repos
 import { DomainError } from "../../shared/domain/errors/domain-error";
 import { ORDER_REPOSITORY } from "../orders.tokens";
 import { OrderRepository } from "../domain/repositories/order.repository";
-import { OrderStatus } from "../domain/entities/order.entity";
 
 export type DeleteOrderOutput = void;
 
@@ -17,7 +16,8 @@ export class DeleteOrderUseCase {
     const order = await this.orders.findById(orderId);
     if (!order) throw new DomainError("Pedido nao encontrado.");
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      if (order.status !== OrderStatus.CANCELLED) {
+      // So pedido pendente segura reserva; pago/cancelado ja teve o estoque baixado ou devolvido.
+      if (order.holdsReservation) {
         for (const item of order.items) await this.stock.release(item.productId, item.variantId, item.quantityValue, tx);
       }
       await this.orders.delete(order.id, tx);

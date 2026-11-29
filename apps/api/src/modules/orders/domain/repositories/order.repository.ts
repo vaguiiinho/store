@@ -8,7 +8,11 @@ export interface OrderRepository {
   findById(id: string): Promise<Order | null>;
   findByNumber(number: string): Promise<Order | null>;
   findByPaymentGatewayReference(gatewayReference: string): Promise<Order | null>;
-  findExpiredAwaitingPayment(now: Date, limit?: number): Promise<Order[]>;
+  /**
+   * Pedidos pendentes cuja reserva venceu: pagamento pendente com `expiresAt <= now`, ou sem
+   * `expiresAt` (ou sem pagamento) criados ate `createdBefore`.
+   */
+  findExpiredAwaitingPayment(now: Date, createdBefore: Date, limit?: number): Promise<Order[]>;
   findAll(limit?: number): Promise<Order[]>;
   findByUserId(userId: string, limit?: number): Promise<Order[]>;
   save(order: Order, tx?: Prisma.TransactionClient): Promise<void>;

@@ -16,6 +16,7 @@ import { OrderRepository } from "../domain/repositories/order.repository";
 import { CreateOrderUseCase } from "./create-order.use-case";
 import { UpdateOrderStatusUseCase } from "./update-order-status.use-case";
 import { DeleteOrderUseCase } from "./delete-order.use-case";
+import { ExpireStockReservationsService } from "./expire-stock-reservations.service";
 import { OrderStatus } from "../domain/entities/order.entity";
 
 const PRODUCT_ID = "10000000-0000-4000-8000-000000000001";
@@ -29,6 +30,7 @@ type Scenario = {
   available?: number;
   priceCents?: number;
   withStock?: boolean;
+  gatewayExpiresAt?: Date | null;
   items: Array<{ productSlug: string; quantity: number; variantId?: string | null }>;
 };
 
@@ -58,7 +60,7 @@ async function runCreateOrder(scenario: Scenario) {
   const gateway = {
     createPayment: async (input: { items: unknown[] }) => {
       gatewayItems = input.items;
-      return { provider: "mock" as const, gatewayReference: "pay-1", externalReference: "ext-1", status: PaymentStatus.PENDING, checkoutUrl: null, qrCodeText: "pix", qrCodeBase64: null, instructions: [], expiresAt: new Date(Date.now() + 60000), raw: {} };
+      return { provider: "mock" as const, gatewayReference: "pay-1", externalReference: "ext-1", status: PaymentStatus.PENDING, checkoutUrl: null, qrCodeText: "pix", qrCodeBase64: null, instructions: [], expiresAt: scenario.gatewayExpiresAt === undefined ? new Date(Date.now() + 60000) : scenario.gatewayExpiresAt, raw: {} };
     }
   } as unknown as PaymentGateway;
   const customers = { findByEmail: async () => null, save: async () => undefined } as unknown as CustomerRepository;
@@ -67,7 +69,7 @@ async function runCreateOrder(scenario: Scenario) {
   const prisma = { $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<void>) => callback({} as Prisma.TransactionClient) } as unknown as PrismaService;
 
   const execute = () =>
-    new CreateOrderUseCase(products, stocks, gateway, customers, orders, prisma).execute({
+    new CreateOrderUseCase(products, stocks, gateway, customers, orders, prisma, 45).execute({
       customer: { name: "Maria", email: "maria@example.com", phone: "11999999999" },
       shippingAddress: { cep: "01001000", street: "Rua A", number: "1", district: "Centro", city: "Sao Paulo", state: "SP" },
       shippingRegion: "capital",
@@ -157,7 +159,7 @@ test("delete order libera exatamente a quantidade fracionada reservada", async (
 
 test("update order status rejeita pedido inexistente", async () => {
   const orders = { findById: async () => null } as unknown as OrderRepository;
-  await assert.rejects(() => new UpdateOrderStatusUseCase(orders).execute({ orderId: "40000000-0000-4000-8000-000000000001", status: OrderStatus.PAID }), /nao encontrado/);
+  await assert.rejects(() => new UpdateOrderStatusUseCase(orders, {} as StockRepository, {} as PrismaService).execute({ orderId: "40000000-0000-4000-8000-000000000001", status: OrderStatus.PAID }), /nao encontrado/);
 });
 
 test("delete order remove pedido inexistente somente depois da validacao", async () => {
@@ -165,4 +167,75 @@ test("delete order remove pedido inexistente somente depois da validacao", async
   const stocks = {} as StockRepository;
   const prisma = {} as PrismaService;
   await assert.rejects(() => new DeleteOrderUseCase(orders, stocks, prisma).execute("40000000-0000-4000-8000-000000000001"), /nao encontrado/);
+});
+
+const txPrisma = { $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<void>) => callback({} as Prisma.TransactionClient) } as unknown as PrismaService;
+
+function stockSpy() {
+  const calls: string[] = [];
+  const record = (kind: string) => async (_p: string, _v: string | null, quantity: Quantity) => { calls.push(`${kind}:${quantity.toDecimalString()}`); };
+  return { calls, stocks: { release: record("release"), consume: record("consume") } as unknown as StockRepository };
+}
+
+test("create order sem prazo do gateway expira a reserva pelo TTL configurado", async () => {
+  const before = Date.now();
+  const order = await (await runCreateOrder({ gatewayExpiresAt: null, items: [{ productSlug: "cafeteira", quantity: 1 }] })).execute();
+  const expiresAt = order.payment?.expiresAt?.getTime() ?? 0;
+  assert.ok(expiresAt >= before + 45 * 60_000 && expiresAt <= Date.now() + 45 * 60_000);
+});
+
+test("update order status baixa a reserva ao pagar e libera ao cancelar pedido pendente", async () => {
+  const paidOrder = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 2 }] })).execute();
+  const paid = stockSpy();
+  let saved = 0;
+  const orders = (order: unknown) => ({ findById: async () => order, save: async () => { saved += 1; } }) as unknown as OrderRepository;
+  await new UpdateOrderStatusUseCase(orders(paidOrder), paid.stocks, txPrisma).execute({ orderId: paidOrder.id, status: OrderStatus.PAID });
+  assert.deepEqual(paid.calls, ["consume:2.000"]);
+
+  // Pago -> em preparo nao mexe mais no estoque.
+  await new UpdateOrderStatusUseCase(orders(paidOrder), paid.stocks, txPrisma).execute({ orderId: paidOrder.id, status: OrderStatus.PREPARING });
+  assert.deepEqual(paid.calls, ["consume:2.000"]);
+
+  const cancelOrder = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 3 }] })).execute();
+  const cancelled = stockSpy();
+  await new UpdateOrderStatusUseCase(orders(cancelOrder), cancelled.stocks, txPrisma).execute({ orderId: cancelOrder.id, status: OrderStatus.CANCELLED });
+  assert.deepEqual(cancelled.calls, ["release:3.000"]);
+  assert.equal(saved, 3);
+});
+
+test("delete order de pedido pago nao devolve estoque ja baixado", async () => {
+  const order = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 1 }] })).execute();
+  order.changeStatus(OrderStatus.PAID);
+  const spy = stockSpy();
+  const orders = { findById: async () => order, delete: async () => undefined } as unknown as OrderRepository;
+  await new DeleteOrderUseCase(orders, spy.stocks, txPrisma).execute(order.id);
+  assert.deepEqual(spy.calls, []);
+});
+
+test("agendamento cancela pedidos vencidos, devolve o estoque e usa o TTL no corte", async () => {
+  const order = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 2 }] })).execute();
+  const now = new Date("2026-11-28T12:00:00Z");
+  let cutoff: Date | null = null;
+  const saved: string[] = [];
+  const orders = {
+    findExpiredAwaitingPayment: async (_now: Date, createdBefore: Date) => { cutoff = createdBefore; return [order]; },
+    save: async (o: { status: string }) => { saved.push(o.status); }
+  } as unknown as OrderRepository;
+  const spy = stockSpy();
+  const expired = await new ExpireStockReservationsService(orders, spy.stocks, txPrisma, 30).expireReservations(now);
+  assert.equal(expired, 1);
+  assert.deepEqual(spy.calls, ["release:2.000"]);
+  assert.deepEqual(saved, [OrderStatus.CANCELLED]);
+  assert.equal((cutoff as Date | null)?.toISOString(), "2026-11-28T11:30:00.000Z");
+});
+
+test("agendamento continua quando um pedido falha", async () => {
+  const bad = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 1 }] })).execute();
+  const good = await (await runCreateOrder({ items: [{ productSlug: "cafeteira", quantity: 1 }] })).execute();
+  const orders = { findExpiredAwaitingPayment: async () => [bad, good], save: async () => undefined } as unknown as OrderRepository;
+  let calls = 0;
+  const stocks = { release: async () => { calls += 1; if (calls === 1) throw new Error("falha"); } } as unknown as StockRepository;
+  const service = new ExpireStockReservationsService(orders, stocks, txPrisma, 30);
+  (service as unknown as { logger: { error: () => void; log: () => void } }).logger = { error: () => undefined, log: () => undefined };
+  assert.equal(await service.expireReservations(new Date()), 1);
 });

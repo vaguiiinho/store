@@ -177,16 +177,15 @@ export class PrismaOrderRepository implements OrderRepository {
     return order ? mapOrder(order as PrismaOrderRecord) : null;
   }
 
-  async findExpiredAwaitingPayment(now: Date, limit = 50) {
+  async findExpiredAwaitingPayment(now: Date, createdBefore: Date, limit = 50) {
     const orders = (await this.prisma.order.findMany({
       where: {
-        status: OrderStatus.AWAITING_PAYMENT,
-        payment: {
-          is: {
-            expiresAt: { lte: now },
-            status: PaymentStatus.PENDING
-          }
-        }
+        status: { in: [OrderStatus.CREATED, OrderStatus.AWAITING_PAYMENT] },
+        OR: [
+          { payment: { is: { status: PaymentStatus.PENDING, expiresAt: { lte: now } } } },
+          { payment: { is: { status: PaymentStatus.PENDING, expiresAt: null } }, createdAt: { lte: createdBefore } },
+          { payment: { is: null }, createdAt: { lte: createdBefore } }
+        ]
       },
       include: {
         customer: true,
