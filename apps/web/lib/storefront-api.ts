@@ -7,6 +7,7 @@ export const getFeaturedProduct = storefrontService.getFeaturedProduct;
 export const getOrderByNumber = storefrontService.getOrderByNumber;
 export const getMyOrders = storefrontService.getMyOrders;
 export const getAuthMe = storefrontService.getAuthMe;
+export const getDemoAccess = storefrontService.getDemoAccess;
 export const getAdminUsers = storefrontService.getAdminUsers;
 export const getAdminUser = storefrontService.getAdminUser;
 export const getAdminUserOrders = storefrontService.getAdminUserOrders;

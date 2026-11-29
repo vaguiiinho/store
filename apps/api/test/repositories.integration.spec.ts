@@ -368,6 +368,20 @@ test("pedidos expirados incluem pagamento sem prazo criado antes do corte do TTL
   assert.deepEqual(expired.map((order) => order.id), [ORDER_ID]);
 });
 
+test("findIdsByUserEmailCreatedBefore filtra pelo e-mail do dono e pela data de criacao", async () => {
+  await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 0.5 });
+  const orders = await seedPendingOrder({ quantity: 0.5, expiresAt: null });
+  const user = await prisma.user.create({ data: { name: "Demo", email: "demo-it@store.local", passwordHash: "x", role: "USER" } });
+  const now = new Date();
+
+  assert.deepEqual(await orders.findIdsByUserEmailCreatedBefore("demo-it@store.local", now), []);
+  await prisma.order.update({ where: { id: ORDER_ID }, data: { userId: user.id, createdAt: new Date(now.getTime() - 60_000) } });
+  assert.deepEqual(await orders.findIdsByUserEmailCreatedBefore("demo-it@store.local", now), [ORDER_ID]);
+  assert.deepEqual(await orders.findIdsByUserEmailCreatedBefore("demo-it@store.local", new Date(now.getTime() - 120_000)), []);
+  assert.deepEqual(await orders.findIdsByUserEmailCreatedBefore("outro@store.local", now), []);
+  await prisma.user.delete({ where: { id: user.id } });
+});
+
 test("pedidos expirados respeitam o prazo do gateway e ignoram pedido pago", async () => {
   await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 0.5 });
   const now = new Date();
