@@ -6,7 +6,6 @@ import { requireAdmin } from "../../../../lib/session";
 import { AdminProductStatusControl } from "../../../../components/admin-product-status-control";
 import { getAdminProducts } from "../../../../lib/storefront-api";
 import { formatCurrencyBRL } from "../../../../lib/format";
-import { AdminProductDeleteControl } from "../../../../components/admin-product-delete-control";
 
 function formatStock(available: number, reserved: number, unit: string) {
   return `${formatQuantity(available, unit)} disponível, ${formatQuantity(reserved, unit)} reservado`;
@@ -69,7 +68,6 @@ export default async function AdminProdutosPage() {
                     <AdminProductStatusControl productId={product.id} currentActive={product.active} />
                   </div>
 
-                  <div className="mt-3"><AdminProductDeleteControl productId={product.id} productName={product.name} /></div>
 
                   <div className="mt-4">
                     <Link
