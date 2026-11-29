@@ -70,7 +70,6 @@ export const storefrontService = {
   updateAdminOrderStatus: (id: string, status: ApiOrder["status"], cookie: string) => apiClient.request<ApiOrder>(`/admin/orders/${id}/status`, { ...json({ status }, cookie), method: "PATCH" }),
   updateAdminProductStatus: (id: string, active: boolean, cookie: string) => apiClient.request<ApiAdminProduct>(`/admin/products/${id}/status`, { ...json({ active }, cookie), method: "PATCH" }),
   adjustAdminProductStock: (id: string, delta: number, cookie: string) => apiClient.request<ApiAdminProduct>(`/admin/products/${id}/stock`, { ...json({ delta }, cookie), method: "PATCH" }),
-  deleteAdminProduct: (id: string, cookie: string) => apiClient.request<{ deleted: boolean }>(`/admin/products/${id}`, { method: "DELETE", headers: { cookie } }),
   deleteAdminOrder: (id: string, cookie: string) => apiClient.request<{ deleted: boolean }>(`/admin/orders/${id}`, { method: "DELETE", headers: { cookie } }),
   logout: (cookie: string) => apiClient.request<{ authenticated: boolean }>("/auth/logout", { method: "POST", headers: { cookie } }),
   login: (email: string, password: string) => apiClient.request<{ authenticated: boolean; user: SessionUser }>("/auth/login", json({ email, password }))

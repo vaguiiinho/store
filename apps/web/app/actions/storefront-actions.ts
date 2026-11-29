@@ -139,13 +139,6 @@ export async function adjustAdminProductStockAction(id: string, delta: number): 
   return response.ok ? { ok: true } : { ok: false, message: response.message };
 }
 
-export async function deleteAdminProductAction(id: string): Promise<ActionResult> {
-  if (!isUuid(id)) return invalid("Produto invalido.");
-  const response = await storefrontService.deleteAdminProduct(id, await cookieHeader());
-  if (response.ok) revalidatePath("/admin/produtos");
-  return response.ok ? { ok: true } : { ok: false, message: response.message };
-}
-
 export async function deleteAdminOrderAction(id: string): Promise<ActionResult> {
   const response = await storefrontService.deleteAdminOrder(id, await cookieHeader());
   if (response.ok) revalidatePath("/admin/pedidos");
