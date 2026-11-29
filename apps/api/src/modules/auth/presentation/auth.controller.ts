@@ -40,6 +40,14 @@ export class AuthController {
     return { authenticated: false };
   }
 
+  /** Publico: a tela de login mostra as instrucoes do acesso demo so quando ele esta ligado. */
+  @Public()
+  @Get("demo")
+  demo() {
+    const access = this.authService.demoAccess();
+    return access ? { enabled: true, ...access } : { enabled: false };
+  }
+
   @Public()
   @Get("me")
   async me(@Headers("cookie") cookieHeader?: string) {

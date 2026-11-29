@@ -224,6 +224,16 @@ export class PrismaOrderRepository implements OrderRepository {
     return orders.map(mapOrder);
   }
 
+  async findIdsByUserEmailCreatedBefore(email: string, createdBefore: Date, limit = 200) {
+    const orders = await this.prisma.order.findMany({
+      where: { user: { email }, createdAt: { lt: createdBefore } },
+      select: { id: true },
+      orderBy: [{ createdAt: "asc" }],
+      take: limit
+    });
+    return orders.map((order: { id: string }) => order.id);
+  }
+
   async save(order: Order, tx?: Prisma.TransactionClient) {
     const client = tx ?? this.prisma;
 

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { USER_REPOSITORY } from "../auth.tokens";
-import { normalizeEmail, UserRole } from "../domain/user";
+import { DEMO_PASSWORD, normalizeEmail, UserRole } from "../domain/user";
 import { UserRepository } from "../domain/user.repository";
 import { hashPassword, verifyPassword } from "./password-hasher";
 
@@ -10,7 +10,7 @@ type SeedUser = { name: string; email: string; password: string; role: UserRole 
  * Garante os usuarios definidos por ambiente a cada inicializacao:
  * - ADMIN_EMAIL / ADMIN_PASSWORD (obrigatorios): o .env e a fonte da verdade do admin principal
  *   (senha e papel sao sincronizados se mudarem).
- * - DEMO_USER_EMAIL / DEMO_USER_PASSWORD (opcionais): usuario demo com papel USER.
+ * - DEMO_USER_EMAIL (opcional): usuario demo com papel USER, login "demo" e senha fixa "demo".
  */
 @Injectable()
 export class BootstrapUsersService implements OnApplicationBootstrap {
@@ -22,7 +22,7 @@ export class BootstrapUsersService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    const { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME, DEMO_USER_EMAIL, DEMO_USER_PASSWORD, DEMO_USER_NAME } = process.env;
+    const { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME, DEMO_USER_EMAIL, DEMO_USER_NAME } = process.env;
 
     if (!process.env.AUTH_SECRET || !ADMIN_EMAIL || !ADMIN_PASSWORD) {
       throw new Error("AUTH_SECRET, ADMIN_EMAIL e ADMIN_PASSWORD devem estar configurados.");
@@ -30,8 +30,8 @@ export class BootstrapUsersService implements OnApplicationBootstrap {
 
     await this.ensure({ name: ADMIN_NAME || "Administrador", email: ADMIN_EMAIL, password: ADMIN_PASSWORD, role: UserRole.ADMIN });
 
-    if (DEMO_USER_EMAIL && DEMO_USER_PASSWORD) {
-      await this.ensure({ name: DEMO_USER_NAME || "Usuario Demo", email: DEMO_USER_EMAIL, password: DEMO_USER_PASSWORD, role: UserRole.USER });
+    if (DEMO_USER_EMAIL) {
+      await this.ensure({ name: DEMO_USER_NAME || "Usuario Demo", email: DEMO_USER_EMAIL, password: DEMO_PASSWORD, role: UserRole.USER });
     }
   }
 

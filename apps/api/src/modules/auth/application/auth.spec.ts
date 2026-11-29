@@ -8,7 +8,10 @@ import { BootstrapUsersService } from "./bootstrap-users.service";
 import { AdminSetUserPasswordUseCase, ChangeOwnPasswordUseCase, DeleteUserUseCase, SetUserActiveUseCase, UpdateUserUseCase } from "./manage-user.use-cases";
 import { hashPassword, verifyPassword } from "./password-hasher";
 import { decodeSessionToken, encodeSessionToken } from "./session-token";
-import { User, UserRole } from "../domain/user";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { isDemoUser, User, UserRole } from "../domain/user";
+import { LoginDto } from "../presentation/dto/auth.dto";
 import { CreateUserData, UserRepository } from "../domain/user.repository";
 import { AuthGuard } from "../presentation/auth.guard";
 import { IS_PUBLIC_KEY, ROLES_KEY } from "../auth.tokens";
@@ -58,6 +61,7 @@ function contextFor(cookie: string | undefined, metadata: Record<string, unknown
 
 test.beforeEach(() => {
   process.env.AUTH_SECRET = "test-secret";
+  delete process.env.DEMO_USER_EMAIL;
 });
 
 test("hash de senha valida a senha correta e rejeita a errada", async () => {
@@ -142,12 +146,13 @@ test("criar usuario normaliza e-mail, exige senha minima e bloqueia duplicado", 
 });
 
 test("bootstrap cria admin e demo do ambiente e sincroniza senha/papel do admin", async () => {
-  Object.assign(process.env, { ADMIN_EMAIL: "Admin@Store.local", ADMIN_PASSWORD: "admin-pass-1", DEMO_USER_EMAIL: "demo@store.local", DEMO_USER_PASSWORD: "demo-pass-1" });
+  Object.assign(process.env, { ADMIN_EMAIL: "Admin@Store.local", ADMIN_PASSWORD: "admin-pass-1", DEMO_USER_EMAIL: "demo@store.local" });
   const users = memoryUsers();
   const service = new BootstrapUsersService(users);
 
   await service.onApplicationBootstrap();
   assert.deepEqual(users.users.map((user) => [user.email, user.role]), [["admin@store.local", UserRole.ADMIN], ["demo@store.local", UserRole.USER]]);
+  assert.equal(await verifyPassword("demo", users.users[1].passwordHash), true);
 
   users.users[0].role = UserRole.USER;
   process.env.ADMIN_PASSWORD = "admin-pass-2";
@@ -245,4 +250,39 @@ test("admin exclui usuarios, exceto a si mesmo e o admin principal; sessao do ex
   assert.equal(users.users.length, 1);
   assert.equal(await auth.authenticate(cookie), null);
   await assert.rejects(() => useCase.execute({ actorId: ADMIN2, userId: USER_ID }), /nao encontrado/);
+});
+
+test("login demo/demo resolve para DEMO_USER_EMAIL; sem demo configurado, 'demo' nao entra", async () => {
+  const users = memoryUsers([await makeUser({ email: "demo@store.local", passwordHash: await hashPassword("demo") })]);
+  const auth = new AuthService(users);
+
+  assert.equal(await auth.login("demo", "demo"), null);
+  assert.equal(auth.demoAccess(), null);
+
+  process.env.DEMO_USER_EMAIL = "Demo@Store.local";
+  assert.equal((await auth.login(" DEMO ", "demo"))?.user.id, USER_ID);
+  assert.equal(await auth.login("demo", "errada"), null);
+  assert.deepEqual(auth.demoAccess(), { login: "demo", password: "demo" });
+  assert.equal(isDemoUser({ email: "demo@store.local" }), true);
+  assert.equal(isDemoUser({ email: "outro@store.local" }), false);
+});
+
+test("LoginDto aceita e-mail ou 'demo' e recusa outros logins", async () => {
+  const errors = async (email: unknown) => (await validate(plainToInstance(LoginDto, { email, password: "demo" }))).length;
+  assert.equal(await errors("demo"), 0);
+  assert.equal(await errors(" Demo "), 0);
+  assert.equal(await errors("ana@store.local"), 0);
+  assert.ok((await errors("admin")) > 0);
+  assert.ok((await errors(123)) > 0);
+});
+
+test("usuario demo nao troca a propria senha nem tem senha/e-mail alterados pelo admin", async () => {
+  process.env.ADMIN_EMAIL = "admin@store.local";
+  process.env.DEMO_USER_EMAIL = "demo@store.local";
+  const users = memoryUsers([await makeUser({ passwordHash: await hashPassword("demo") }), await makeUser({ id: OTHER_ID, email: "admin@store.local", role: UserRole.ADMIN })]);
+
+  await assert.rejects(() => new ChangeOwnPasswordUseCase(users).execute({ userId: USER_ID, currentPassword: "demo", newPassword: "nova-senha-1" }), /usuario demo/);
+  await assert.rejects(() => new AdminSetUserPasswordUseCase(users).execute({ actorId: OTHER_ID, userId: USER_ID, newPassword: "nova-senha-1" }), /usuario demo/);
+  await assert.rejects(() => new UpdateUserUseCase(users).execute({ actorId: OTHER_ID, userId: USER_ID, email: "novo@store.local" }), /usuario demo/);
+  assert.equal((await new UpdateUserUseCase(users).execute({ actorId: OTHER_ID, userId: USER_ID, name: "Visitante" })).name, "Visitante");
 });

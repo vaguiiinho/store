@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS, USER_REPOSITORY } from "../auth.tokens";
-import { AuthenticatedUser, normalizeEmail, User } from "../domain/user";
+import { AuthenticatedUser, DEMO_LOGIN, DEMO_PASSWORD, demoUserEmail, isDemoLogin, normalizeEmail, User } from "../domain/user";
 import { UserRepository } from "../domain/user.repository";
 import { DUMMY_PASSWORD_HASH, verifyPassword } from "./password-hasher";
 import { decodeSessionToken, encodeSessionToken, readCookie } from "./session-token";
@@ -32,8 +32,10 @@ export class AuthService {
     return secret;
   }
 
-  async login(email: string, password: string): Promise<LoginResult | null> {
-    const user = await this.userRepository.findByEmail(normalizeEmail(email));
+  /** Aceita e-mail ou o login "demo" (resolvido para DEMO_USER_EMAIL quando o demo esta ligado). */
+  async login(identifier: string, password: string): Promise<LoginResult | null> {
+    const email = isDemoLogin(identifier) ? demoUserEmail() : normalizeEmail(identifier);
+    const user = email ? await this.userRepository.findByEmail(email) : null;
     const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
 
     if (!user || !valid || !user.active) {
@@ -66,6 +68,11 @@ export class AuthService {
 
     const user = await this.userRepository.findById(payload.sub);
     return user?.active && user.sessionVersion === payload.ver ? toAuthenticatedUser(user) : null;
+  }
+
+  /** Credenciais exibidas na tela de login; null quando o demo esta desligado. */
+  demoAccess(): { login: string; password: string } | null {
+    return demoUserEmail() ? { login: DEMO_LOGIN, password: DEMO_PASSWORD } : null;
   }
 
   logoutCookie() {

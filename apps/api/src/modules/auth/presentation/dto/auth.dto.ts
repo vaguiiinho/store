@@ -1,8 +1,12 @@
-import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
-import { UserRole } from "../../domain/user";
+import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from "class-validator";
+import { isDemoLogin, UserRole } from "../../domain/user";
 import { MIN_PASSWORD_LENGTH } from "../../application/create-user.use-case";
 
 export class LoginDto {
+  /** E-mail, ou o login "demo" (excecao para o acesso de demonstracao). */
+  @IsString()
+  @MaxLength(200)
+  @ValidateIf((dto: LoginDto) => !isDemoLogin(dto.email))
   @IsEmail()
   email!: string;
 

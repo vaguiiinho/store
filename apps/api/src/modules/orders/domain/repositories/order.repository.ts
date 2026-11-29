@@ -15,6 +15,8 @@ export interface OrderRepository {
   findExpiredAwaitingPayment(now: Date, createdBefore: Date, limit?: number): Promise<Order[]>;
   findAll(limit?: number): Promise<Order[]>;
   findByUserId(userId: string, limit?: number): Promise<Order[]>;
+  /** Ids dos pedidos do usuario com este e-mail criados antes de `createdBefore` (mais antigos primeiro). */
+  findIdsByUserEmailCreatedBefore(email: string, createdBefore: Date, limit?: number): Promise<string[]>;
   save(order: Order, tx?: Prisma.TransactionClient): Promise<void>;
   delete(id: string, tx?: Prisma.TransactionClient): Promise<void>;
   /** Contagem e soma de totalCents por status (todos os pedidos) + quantidade de pedidos com createdAt >= since. Status sem pedidos podem estar ausentes. */

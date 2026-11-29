@@ -1,12 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { DomainError } from "../../shared/domain/errors/domain-error";
 import { USER_REPOSITORY } from "../auth.tokens";
-import { isPrimaryAdmin, normalizeEmail, User, UserRole } from "../domain/user";
+import { isDemoUser, isPrimaryAdmin, normalizeEmail, User, UserRole } from "../domain/user";
 import { UserRepository } from "../domain/user.repository";
 import { MIN_PASSWORD_LENGTH } from "./create-user.use-case";
 import { hashPassword, verifyPassword } from "./password-hasher";
 
 const PRIMARY_ADMIN_MESSAGE = "O admin principal e gerido pelo ambiente (ADMIN_EMAIL/ADMIN_PASSWORD).";
+const DEMO_USER_MESSAGE = "O usuario demo e gerido pelo ambiente: senha e e-mail nao podem ser alterados.";
 
 function assertPasswordStrength(password: string) {
   if (password.length < MIN_PASSWORD_LENGTH) {
@@ -29,6 +30,7 @@ export class ChangeOwnPasswordUseCase {
     const user = await findUserOrFail(this.users, input.userId);
 
     if (isPrimaryAdmin(user)) throw new DomainError(PRIMARY_ADMIN_MESSAGE);
+    if (isDemoUser(user)) throw new DomainError(DEMO_USER_MESSAGE);
     if (!(await verifyPassword(input.currentPassword, user.passwordHash))) throw new DomainError("Senha atual incorreta.");
     assertPasswordStrength(input.newPassword);
     if (input.newPassword === input.currentPassword) throw new DomainError("A nova senha deve ser diferente da atual.");
@@ -47,6 +49,7 @@ export class AdminSetUserPasswordUseCase {
     const user = await findUserOrFail(this.users, input.userId);
 
     if (isPrimaryAdmin(user)) throw new DomainError(PRIMARY_ADMIN_MESSAGE);
+    if (isDemoUser(user)) throw new DomainError(DEMO_USER_MESSAGE);
     assertPasswordStrength(input.newPassword);
 
     return this.users.updatePassword(user.id, await hashPassword(input.newPassword));
@@ -99,6 +102,7 @@ export class UpdateUserUseCase {
       const email = normalizeEmail(input.email);
       if (email !== user.email) {
         if (isPrimaryAdmin(user)) throw new DomainError(PRIMARY_ADMIN_MESSAGE);
+        if (isDemoUser(user)) throw new DomainError(DEMO_USER_MESSAGE);
         const owner = await this.users.findByEmail(email);
         if (owner && owner.id !== user.id) throw new DomainError("Ja existe um usuario com este e-mail.");
         data.email = email;

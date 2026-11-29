@@ -17,6 +17,7 @@ import { CreateOrderUseCase } from "./create-order.use-case";
 import { UpdateOrderStatusUseCase } from "./update-order-status.use-case";
 import { DeleteOrderUseCase } from "./delete-order.use-case";
 import { ExpireStockReservationsService } from "./expire-stock-reservations.service";
+import { DemoOrdersCleanupService, demoOrderRetentionHours } from "./demo-orders-cleanup.service";
 import { OrderStatus } from "../domain/entities/order.entity";
 
 const PRODUCT_ID = "10000000-0000-4000-8000-000000000001";
@@ -238,4 +239,29 @@ test("agendamento continua quando um pedido falha", async () => {
   const service = new ExpireStockReservationsService(orders, stocks, txPrisma, 30);
   (service as unknown as { logger: { error: () => void; log: () => void } }).logger = { error: () => undefined, log: () => undefined };
   assert.equal(await service.expireReservations(new Date()), 1);
+});
+
+test("limpeza demo exclui pedidos do usuario demo mais antigos que a retencao e isola falhas", async () => {
+  process.env.DEMO_USER_EMAIL = "Demo@Store.local";
+  const now = new Date("2026-11-29T12:00:00.000Z");
+  let query: { email: string; createdBefore: Date } | null = null;
+  const orders = { findIdsByUserEmailCreatedBefore: async (email: string, createdBefore: Date) => { query = { email, createdBefore }; return ["a", "b", "c"]; } } as unknown as OrderRepository;
+  const deleted: string[] = [];
+  const deleteOrder = { execute: async (id: string) => { if (id === "b") throw new Error("falha"); deleted.push(id); } } as unknown as DeleteOrderUseCase;
+
+  const removed = await new DemoOrdersCleanupService(orders, deleteOrder, 24).clean(now);
+  assert.equal(removed, 2);
+  assert.deepEqual(deleted, ["a", "c"]);
+  assert.deepEqual(query, { email: "demo@store.local", createdBefore: new Date("2026-11-28T12:00:00.000Z") });
+  delete process.env.DEMO_USER_EMAIL;
+});
+
+test("limpeza demo nao faz nada sem DEMO_USER_EMAIL; retencao invalida usa 24h", async () => {
+  delete process.env.DEMO_USER_EMAIL;
+  const orders = { findIdsByUserEmailCreatedBefore: async () => { throw new Error("nao deveria consultar"); } } as unknown as OrderRepository;
+  assert.equal(await new DemoOrdersCleanupService(orders, {} as DeleteOrderUseCase, 24).clean(), 0);
+  assert.equal(demoOrderRetentionHours(undefined), 24);
+  assert.equal(demoOrderRetentionHours("0"), 24);
+  assert.equal(demoOrderRetentionHours("1.5"), 24);
+  assert.equal(demoOrderRetentionHours("6"), 6);
 });

@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { loginAction } from "../app/actions/storefront-actions";
 
-export function LoginForm() {
+type DemoCredentials = { login: string; password: string } | null;
+
+export function LoginForm({ demo = null }: { demo?: DemoCredentials }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
   const next = useSearchParams().get("next");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,12 +33,20 @@ export function LoginForm() {
     }
   }
 
+  function fillDemo() {
+    const form = formRef.current;
+    if (!form || !demo) return;
+    (form.elements.namedItem("email") as HTMLInputElement).value = demo.login;
+    (form.elements.namedItem("password") as HTMLInputElement).value = demo.password;
+    form.requestSubmit();
+  }
+
   return (
-    <form onSubmit={handleSubmit} aria-describedby={error ? "login-error" : undefined} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} aria-describedby={error ? "login-error" : undefined} className="space-y-4">
       <label className="block space-y-2">
-        <span className="text-sm font-semibold text-[color:var(--foreground)]">E-mail</span>
+        <span className="text-sm font-semibold text-[color:var(--foreground)]">{demo ? "E-mail ou usuário" : "E-mail"}</span>
         <input
-          type="email"
+          type={demo ? "text" : "email"}
           name="email"
           required
           autoComplete="username"
@@ -68,6 +79,17 @@ export function LoginForm() {
       >
         {isSubmitting ? "Entrando..." : "Entrar"}
       </button>
+
+      {demo ? (
+        <button
+          type="button"
+          onClick={fillDemo}
+          disabled={isSubmitting}
+          className="inline-flex w-full items-center justify-center rounded-full border border-[color:var(--border)] px-5 py-3 text-sm font-semibold text-[color:var(--foreground)] transition hover:border-[color:var(--accent)] disabled:cursor-not-allowed disabled:opacity-70"
+        >
+          Entrar como demo
+        </button>
+      ) : null}
     </form>
   );
 }

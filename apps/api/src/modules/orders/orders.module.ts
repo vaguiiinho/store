@@ -16,6 +16,7 @@ import { DeleteOrderUseCase } from "./application/delete-order.use-case";
 import { GetAdminOrderSummaryUseCase } from "./application/use-cases/get-admin-order-summary.use-case";
 import { OrderRepository } from "./domain/repositories/order.repository";
 import { DailyDataCleanupService } from "./application/daily-data-cleanup.service";
+import { DemoOrdersCleanupService } from "./application/demo-orders-cleanup.service";
 
 @Module({
   imports: [PrismaModule, PaymentsModule, InventoryModule],
@@ -26,6 +27,11 @@ import { DailyDataCleanupService } from "./application/daily-data-cleanup.servic
     ExpireStockReservationsService,
     DeleteOrderUseCase,
     DailyDataCleanupService,
+    {
+      provide: DemoOrdersCleanupService,
+      useFactory: (orderRepository: OrderRepository, deleteOrder: DeleteOrderUseCase) => new DemoOrdersCleanupService(orderRepository, deleteOrder),
+      inject: [ORDER_REPOSITORY, DeleteOrderUseCase]
+    },
     {
       provide: GetAdminOrderSummaryUseCase,
       useFactory: (orderRepository: OrderRepository) => new GetAdminOrderSummaryUseCase(orderRepository, () => new Date()),
