@@ -218,7 +218,7 @@ export function AppSidebar({ role, topbarActions, footer, children }: AppSidebar
           </Link>
           <div className="ml-auto flex items-center gap-2">{topbarActions}</div>
         </header>
-        <main id="conteudo" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main id="conteudo" className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
           {children}
         </main>
         {footer}
