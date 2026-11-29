@@ -7,7 +7,8 @@ import type { FeaturedProduct } from "../lib/storefront-content";
 
 type AddToCartButtonProps = {
   product: FeaturedProduct;
-  variant?: "full" | "icon";
+  /** "block": botao de largura total dos cards da vitrine. */
+  variant?: "full" | "icon" | "block";
 };
 
 const focusRing =
@@ -61,6 +62,29 @@ export function AddToCartButton({ product, variant = "full" }: AddToCartButtonPr
           ) : (
             <CartPlusIcon className={`h-5 w-5 ${isPending ? "animate-pulse motion-reduce:animate-none" : ""}`} />
           )}
+        </button>
+        <span className="sr-only" role="status" aria-live="polite">
+          {added ? "Adicionado ao carrinho" : ""}
+        </span>
+      </>
+    );
+  }
+
+  if (variant === "block") {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={handleClick}
+          disabled={isPending || isSoldOut}
+          aria-label={isSoldOut ? `${product.name}: sem estoque` : `Comprar ${product.name}`}
+          aria-busy={isPending ? "true" : undefined}
+          className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-bold uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50 ${focusRing} ${
+            added && !isSoldOut ? "bg-[color:var(--success)] text-white" : "bg-[color:var(--accent)] text-[color:var(--background)] hover:opacity-90"
+          }`}
+        >
+          {isSoldOut ? null : added ? <CheckIcon className="h-4 w-4" /> : <CartPlusIcon className="h-4 w-4" />}
+          {isSoldOut ? "Esgotado" : added ? "Adicionado" : "Comprar"}
         </button>
         <span className="sr-only" role="status" aria-live="polite">
           {added ? "Adicionado ao carrinho" : ""}
