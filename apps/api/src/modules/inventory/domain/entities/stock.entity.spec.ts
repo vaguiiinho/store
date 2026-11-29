@@ -103,3 +103,13 @@ test("inStock e maxPerOrder limitam ao teto do pedido", () => {
   assert.equal(make(3).quantityFor(2).value, 2);
   assert.throws(() => make(3).quantityFor(2.5), /numero inteiro/);
 });
+
+test("consume baixa so o reservado e exige reserva suficiente", () => {
+  const unit = MeasurementUnit.create({ name: "Quilo", abbreviation: "kg", allowsFraction: true });
+  const stock = Stock.create({ productId: "10000000-0000-4000-8000-000000000001", availableQuantity: 5, unit });
+  stock.reserve(2.5);
+  stock.consume(2);
+  assert.equal(stock.available, 2.5);
+  assert.equal(stock.reserved, 0.5);
+  assert.throws(() => stock.consume(1), /Nao ha estoque reservado suficiente/);
+});

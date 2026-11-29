@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
 import test, { after, before, beforeEach } from "node:test";
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { PrismaService } from "../src/infrastructure/prisma/prisma.service";
@@ -16,7 +17,7 @@ import { PrismaMeasurementUnitRepository } from "../src/modules/inventory/infras
 import { PrismaStockRepository } from "../src/modules/inventory/infrastructure/prisma/prisma-stock.repository";
 import { Address } from "../src/modules/orders/domain/entities/address.entity";
 import { Customer } from "../src/modules/orders/domain/entities/customer.entity";
-import { Order } from "../src/modules/orders/domain/entities/order.entity";
+import { Order, OrderStatus } from "../src/modules/orders/domain/entities/order.entity";
 import { OrderItem } from "../src/modules/orders/domain/entities/order-item.entity";
 import { Payment, PaymentMethod } from "../src/modules/orders/domain/entities/payment.entity";
 import { PrismaCustomerRepository } from "../src/modules/orders/infrastructure/prisma/prisma-customer.repository";
@@ -326,4 +327,69 @@ test("pedido persiste quantidade fracionada e snapshot da sigla", async () => {
   const row = await prisma.orderItem.findUniqueOrThrow({ where: { id: ITEM_ID } });
   assert.equal(row.totalCents, 6495);
   assert.equal(row.quantity.toFixed(3), "0.500");
+});
+
+async function seedPendingOrder(options: { quantity: number; expiresAt: Date | null; status?: OrderStatus }) {
+  const customers = new PrismaCustomerRepository(prisma);
+  const orders = new PrismaOrderRepository(prisma);
+  const customer = Customer.create({ id: CUSTOMER_ID, name: "Maria", email: "maria@example.com", phone: "11999999999" });
+  await customers.save(customer);
+  const order = Order.create({
+    id: ORDER_ID,
+    number: "ORD-EXP-1",
+    customerId: customer.id,
+    customer,
+    shippingAddress: Address.create({ id: ADDRESS_ID, customerId: customer.id, cep: "01001000", street: "Rua A", number: "1", district: "Centro", city: "Sao Paulo", state: "SP" })
+  });
+  order.addItem(OrderItem.create({ id: ITEM_ID, productId: PRODUCT_ID, productName: "Cafe granel", quantity: options.quantity, unitPriceCents: 12990, unitAbbreviation: "kg" }));
+  order.payment = Payment.create({ id: PAYMENT_ID, orderId: order.id, method: PaymentMethod.PIX, amountCents: order.totalCents, expiresAt: options.expiresAt });
+  order.markAwaitingPayment();
+  if (options.status) order.changeStatus(options.status);
+  await orders.save(order);
+  return orders;
+}
+
+test("consume baixa a reserva de forma atomica sem devolver ao disponivel", async () => {
+  const { stocks } = await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 1.5 });
+  const consumed = await stocks.consume(PRODUCT_ID, null, qty(1));
+  assert.equal(consumed.available, 5);
+  assert.equal(consumed.reserved, 0.5);
+  await assert.rejects(() => stocks.consume(PRODUCT_ID, null, qty(1)), /Nao ha estoque reservado suficiente/);
+});
+
+test("pedidos expirados incluem pagamento sem prazo criado antes do corte do TTL", async () => {
+  await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 0.5 });
+  const orders = await seedPendingOrder({ quantity: 0.5, expiresAt: null });
+  const now = new Date();
+
+  assert.equal((await orders.findExpiredAwaitingPayment(now, new Date(now.getTime() - 30 * 60_000))).length, 0);
+  await prisma.order.update({ where: { id: ORDER_ID }, data: { createdAt: new Date(now.getTime() - 31 * 60_000) } });
+  const expired = await orders.findExpiredAwaitingPayment(now, new Date(now.getTime() - 30 * 60_000));
+  assert.deepEqual(expired.map((order) => order.id), [ORDER_ID]);
+});
+
+test("pedidos expirados respeitam o prazo do gateway e ignoram pedido pago", async () => {
+  await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 0.5 });
+  const now = new Date();
+  const orders = await seedPendingOrder({ quantity: 0.5, expiresAt: new Date(now.getTime() - 1000) });
+  assert.equal((await orders.findExpiredAwaitingPayment(now, new Date(0))).length, 1);
+
+  await prisma.order.update({ where: { id: ORDER_ID }, data: { status: "PAID" } });
+  assert.equal((await orders.findExpiredAwaitingPayment(now, now)).length, 0);
+});
+
+test("migration de reconciliacao zera reserva de pedido pago e mantem a de pedido pendente", async () => {
+  const sql = await readFile(resolve(process.cwd(), "prisma/migrations/20261128120000_reconcile_reserved_stock/migration.sql"), "utf8");
+
+  await seedFractionalProduct({ allowsFraction: true, available: 5, reserved: 3 });
+  await seedPendingOrder({ quantity: 0.5, expiresAt: null });
+  await prisma.$executeRawUnsafe(sql);
+  let row = await prisma.stock.findUniqueOrThrow({ where: { id: STOCK_ID } });
+  assert.equal(row.reservedQuantity.toFixed(3), "0.500");
+  assert.equal(row.availableQuantity.toFixed(3), "5.000");
+
+  await prisma.order.update({ where: { id: ORDER_ID }, data: { status: "DELIVERED" } });
+  await prisma.$executeRawUnsafe(sql);
+  row = await prisma.stock.findUniqueOrThrow({ where: { id: STOCK_ID } });
+  assert.equal(row.reservedQuantity.toFixed(3), "0.000");
 });

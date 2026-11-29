@@ -6,6 +6,13 @@ import { formatQuantity } from "../../../../lib/quantity";
 import { getOrderByNumber } from "../../../../lib/storefront-api";
 import { getCookieHeader } from "../../../../lib/session";
 
+
+const deadlineFormatter = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+
+function formatReservationDeadline(iso: string) {
+  return deadlineFormatter.format(new Date(iso));
+}
+
 export const dynamic = "force-dynamic";
 
 type PedidoPageProps = {
@@ -86,6 +93,14 @@ export default async function PedidoPage({ params, searchParams }: PedidoPagePro
                 </span>
               </div>
               <p className="mt-2 text-muted">Provedor: {order.payment?.provider ?? "mock"}</p>
+              {(order.status === "AWAITING_PAYMENT" || order.status === "CREATED") && order.payment?.expiresAt ? (
+                <p className="mt-2 text-muted">
+                  Pague até <strong className="text-[color:var(--foreground)]">{formatReservationDeadline(order.payment.expiresAt)}</strong>. Depois disso o pedido é cancelado e os itens voltam ao estoque.
+                </p>
+              ) : null}
+              {order.status === "CANCELLED" && order.payment?.status === "PENDING" ? (
+                <p className="mt-2 text-[color:var(--danger)]">Pedido cancelado sem pagamento. Os itens voltaram ao estoque.</p>
+              ) : null}
               {order.payment?.instructions?.length ? (
                 <ul className="mt-4 space-y-2 text-[color:var(--foreground)]">
                   {order.payment.instructions.map((instruction) => (

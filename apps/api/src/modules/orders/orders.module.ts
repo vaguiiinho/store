@@ -1,7 +1,8 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../infrastructure/prisma/prisma.module";
 import { PRODUCT_REPOSITORY } from "../catalog/catalog.tokens";
-import { CUSTOMER_REPOSITORY, ORDER_REPOSITORY } from "./orders.tokens";
+import { CUSTOMER_REPOSITORY, ORDER_REPOSITORY, RESERVATION_TTL_MINUTES } from "./orders.tokens";
+import { reservationTtlMinutes } from "./domain/reservation-policy";
 import { CreateOrderUseCase } from "./application/create-order.use-case";
 import { OrdersController } from "./presentation/orders.controller";
 import { PrismaCustomerRepository } from "./infrastructure/prisma/prisma-customer.repository";
@@ -29,6 +30,10 @@ import { DailyDataCleanupService } from "./application/daily-data-cleanup.servic
       provide: GetAdminOrderSummaryUseCase,
       useFactory: (orderRepository: OrderRepository) => new GetAdminOrderSummaryUseCase(orderRepository, () => new Date()),
       inject: [ORDER_REPOSITORY]
+    },
+    {
+      provide: RESERVATION_TTL_MINUTES,
+      useFactory: () => reservationTtlMinutes(process.env.ORDER_RESERVATION_TTL_MINUTES)
     },
     {
       provide: ORDER_REPOSITORY,

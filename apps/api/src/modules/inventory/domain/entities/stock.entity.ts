@@ -113,6 +113,17 @@ export class Stock {
     this.reservedQty = this.reservedQty.subtract(amount);
   }
 
+  /** Baixa definitiva de uma reserva (pedido pago): sai do reservado sem voltar ao disponivel. */
+  consume(quantity: Quantity | number) {
+    const amount = this.validated(quantity, "Quantidade de baixa");
+
+    if (this.reservedQty.compare(amount) < 0) {
+      throw new DomainError("Nao ha estoque reservado suficiente.");
+    }
+
+    this.reservedQty = this.reservedQty.subtract(amount);
+  }
+
   adjustAvailable(delta: number) {
     if (delta === 0) throw new DomainError("Ajuste de estoque deve ser diferente de zero.");
 

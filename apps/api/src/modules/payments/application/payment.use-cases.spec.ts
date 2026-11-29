@@ -56,3 +56,23 @@ test("webhook pago atualiza agregado dentro da transacao", async () => {
   assert.equal(output?.payment?.status, PaymentStatus.PAID);
   assert.equal(saved, true);
 });
+
+test("webhook pago depois de expirado nao reabre o pedido nem baixa estoque", async () => {
+  const order = createOrder();
+  order.changeStatus(OrderStatus.CANCELLED);
+  const repository = { findByPaymentGatewayReference: async () => order, save: async () => undefined } as unknown as OrderRepository;
+  const stocks = { consume: async () => { throw new Error("nao deveria baixar"); } } as unknown as StockRepository;
+  const prisma = { $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<void>) => callback({} as Prisma.TransactionClient) } as unknown as PrismaService;
+  const output = await new HandlePaymentWebhookUseCase(repository, stocks, prisma).execute({ gatewayReference: "gateway-1", externalReference: null, status: PaymentStatus.PAID });
+  assert.equal(output?.status, OrderStatus.CANCELLED);
+  assert.equal(output?.payment?.status, PaymentStatus.PAID);
+});
+
+test("webhook pendente nao volta pedido pago para aguardando pagamento", async () => {
+  const order = createOrder();
+  order.changeStatus(OrderStatus.PAID);
+  const repository = { findByPaymentGatewayReference: async () => order, save: async () => undefined } as unknown as OrderRepository;
+  const prisma = { $transaction: async (callback: (tx: Prisma.TransactionClient) => Promise<void>) => callback({} as Prisma.TransactionClient) } as unknown as PrismaService;
+  const output = await new HandlePaymentWebhookUseCase(repository, {} as StockRepository, prisma).execute({ gatewayReference: "gateway-1", externalReference: null, status: PaymentStatus.PENDING });
+  assert.equal(output?.status, OrderStatus.PAID);
+});

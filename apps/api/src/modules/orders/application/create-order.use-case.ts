@@ -9,7 +9,8 @@ import { STOCK_REPOSITORY } from "../../inventory/inventory.tokens";
 import { StockRepository } from "../../inventory/domain/repositories/stock.repository";
 import { PAYMENT_GATEWAY } from "../../payments/payments.tokens";
 import { PaymentGateway } from "../../payments/domain/payment-gateway";
-import { CUSTOMER_REPOSITORY, ORDER_REPOSITORY } from "../orders.tokens";
+import { CUSTOMER_REPOSITORY, ORDER_REPOSITORY, RESERVATION_TTL_MINUTES } from "../orders.tokens";
+import { DEFAULT_RESERVATION_TTL_MINUTES, reservationExpiresAt } from "../domain/reservation-policy";
 import { CustomerRepository } from "../domain/repositories/customer.repository";
 import { OrderRepository } from "../domain/repositories/order.repository";
 import { Address } from "../domain/entities/address.entity";
@@ -80,7 +81,9 @@ export class CreateOrderUseCase {
     private readonly customerRepository: CustomerRepository,
     @Inject(ORDER_REPOSITORY)
     private readonly orderRepository: OrderRepository,
-    private readonly prisma: PrismaService
+    private readonly prisma: PrismaService,
+    @Inject(RESERVATION_TTL_MINUTES)
+    private readonly reservationTtl: number = DEFAULT_RESERVATION_TTL_MINUTES
   ) {}
 
   async execute(input: CreateOrderInput): Promise<CreateOrderOutput> {
@@ -230,7 +233,8 @@ export class CreateOrderUseCase {
       qrCodeText: paymentSession.qrCodeText,
       qrCodeBase64: paymentSession.qrCodeBase64,
       instructions: paymentSession.instructions,
-      expiresAt: paymentSession.expiresAt
+      // Sem prazo do gateway, a reserva expira pelo TTL configurado (o agendamento devolve o estoque).
+      expiresAt: paymentSession.expiresAt ?? reservationExpiresAt(new Date(), this.reservationTtl)
     });
 
     order.markAwaitingPayment();

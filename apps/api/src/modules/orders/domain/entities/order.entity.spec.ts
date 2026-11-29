@@ -5,6 +5,7 @@ import { Order, OrderStatus } from "./order.entity";
 import { OrderItem } from "./order-item.entity";
 import { Customer } from "./customer.entity";
 import { Payment, PaymentMethod } from "./payment.entity";
+import { DEFAULT_RESERVATION_TTL_MINUTES, reservationExpiresAt, reservationTtlMinutes } from "../reservation-policy";
 
 const ORDER_ID = "40000000-0000-4000-8000-000000000001";
 const ADDRESS_ID = "50000000-0000-4000-8000-000000000001";
@@ -73,4 +74,35 @@ test("item rejeita mais de 3 casas, quantidade negativa e sigla vazia", () => {
   assert.throws(() => OrderItem.create({ ...base, quantity: 1.2345 }), /3 casas decimais/);
   assert.throws(() => OrderItem.create({ ...base, quantity: -1 }), /negativa/);
   assert.throws(() => OrderItem.create({ ...base, quantity: 1, unitAbbreviation: " " }), /obrigatorio/);
+});
+
+test("changeStatus devolve o efeito no estoque e bloqueia reabertura", () => {
+  const make = () => {
+    const order = Order.create({
+      id: "40000000-0000-4000-8000-000000000009",
+      number: "ORD-ST-1",
+      shippingAddress: Address.create({ cep: "01001000", street: "Rua A", number: "1", district: "Centro", city: "Sao Paulo", state: "SP" })
+    });
+    order.markAwaitingPayment();
+    return order;
+  };
+
+  const paid = make();
+  assert.equal(paid.holdsReservation, true);
+  assert.equal(paid.changeStatus(OrderStatus.PAID), "consume");
+  assert.equal(paid.holdsReservation, false);
+  assert.equal(paid.changeStatus(OrderStatus.SHIPPED), "none");
+  assert.equal(paid.changeStatus(OrderStatus.SHIPPED), "none");
+  assert.throws(() => paid.changeStatus(OrderStatus.AWAITING_PAYMENT), /nao pode voltar a aguardar pagamento/);
+
+  const cancelled = make();
+  assert.equal(cancelled.changeStatus(OrderStatus.CANCELLED), "release");
+  assert.throws(() => cancelled.changeStatus(OrderStatus.PAID), /nao pode ser reaberto/);
+});
+
+test("politica de reserva valida TTL e calcula o vencimento", () => {
+  assert.equal(reservationTtlMinutes(undefined), DEFAULT_RESERVATION_TTL_MINUTES);
+  assert.equal(reservationTtlMinutes("15"), 15);
+  for (const raw of ["0", "-5", "1.5", "abc", 99999]) assert.throws(() => reservationTtlMinutes(raw), /TTL de reserva invalido/);
+  assert.equal(reservationExpiresAt(new Date("2026-11-28T12:00:00Z"), 30).toISOString(), "2026-11-28T12:30:00.000Z");
 });
